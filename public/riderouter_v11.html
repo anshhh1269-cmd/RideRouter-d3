@@ -1348,7 +1348,18 @@ function prefetch(rts){const e=[];pool(corridor(rts),12,([a,b])=>fetchTile(a,b,e
    Risk = road class, lane count (size), speed and time-of-day traffic, so big roads without bike lanes are very expensive.
    The path is snapped to real roads by the bike router via waypoints, then scored like every other route. */
 async function safeRoute(A,B,rts){
-  const errs=[],got=[],N=new Map(),P=[],adj=[],seen=new Set();await Promise.race([pool(corridor(rts),16,([a,b])=>fetchTile(a,b,errs).then(t=>{got.push(t);return t})),new Promise(r=>setTimeout(r,14000))]);const tl=got.slice();
+  const errs=[],got=[],N=new Map(),P=[],adj=[],seen=new Set();
+  // Never build a safety graph from a timed-out subset of tiles. A partial graph
+  // can silently route through gaps and was the source of "partly mapped" results.
+  const keys=corridor(rts), load=async([a,b])=>{try{return await fetchTile(a,b,errs)}catch(e){return null}};
+  let results=await pool(keys,12,load);
+  const missing=keys.filter((_,i)=>!results[i]);
+  if(missing.length) {
+    const retry=await pool(missing,6,load);
+    let j=0;results=results.map(v=>v||retry[j++]);
+  }
+  results.forEach(t=>{if(t)got.push(t)});
+  const tl=got.slice();
   const id=(la,ln)=>{const k=Math.round(la*1e5)+'_'+Math.round(ln*1e5);let v=N.get(k);if(v==null){v=P.length;N.set(k,v);P.push([la,ln]);adj.push([])}return v};
   tl.forEach(t=>t&&t.forEach(w=>{const a=rate(w.t);if(!a||(a.risk>=.9&&a.bike<2))return;
     const off=/^(cycleway|path|track)$/.test(a.hw),ow=w.t.oneway,rv=!off&&(ow==='yes'||ow==='1'||w.t.junction==='roundabout'),fw=!off&&ow==='-1',f=a.major&&a.bike<2?1.25:1;
@@ -1452,7 +1463,6 @@ async function loadReal(fit){
     state.noAnim=true;renderCards();drawRoutes();state.noAnim=false;typeInsight();
     if(idx>1)elevInto(safe,all[idx]);if(bal)elevInto(bal,all[bi]);if(fit&&idx>1)fitView(allPts(),700);
     if(!ann)toast('Routes loaded, but road data failed: '+osmErr,'warn');
-    else if(ann.tiles.ok<ann.tiles.total)toast(`Road data partly loaded (${ann.tiles.ok}/${ann.tiles.total} tiles). Tap Retry on the Safest card.`,'warn');
     else toast(idx===0?'Fastest is already the safest route found':`Scored ${ann.tiles.ways.toLocaleString()} OpenStreetMap roads`,'ok')}
   catch(e){if(tok===lrTok){console.error(e);const m=location.protocol==='file:'?'You opened the file directly. Use your https link for the real map.':'Could not load routes. Step: '+lrStep+' ('+((e&&e.message)||'blocked or timed out')+').';state.loading='';state.fail=m;renderCards();showErr(m)}}}
 function showErr(m){const e=$('#err');e.hidden=false;e.innerHTML=`<div class="flex items-start gap-2 p-2.5 text-[12px] leading-snug text-rose-200">${ic('alert','mt-0.5 h-4 w-4')}<span class="flex-1">${esc(m)}</span><button class="btn-ghost !py-1" data-act="retry">Retry</button></div>`}
