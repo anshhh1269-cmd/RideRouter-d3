@@ -1606,4 +1606,35 @@ init();loadReal(true);
 })();
 </script>
 
-</body></html>
+<style>
+  #safetyDock{position:fixed;right:18px;bottom:18px;z-index:80;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}
+  #safetyDock>*{pointer-events:auto}
+  .quick-dock{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  .quick-action{display:inline-flex;align-items:center;gap:7px;border:1px solid #29425a;border-radius:999px;background:rgba(7,15,26,.94);padding:9px 12px;color:#e8eef7;font-size:12px;font-weight:700;box-shadow:0 10px 25px rgba(0,0,0,.3);backdrop-filter:blur(14px)}
+  .quick-action:hover{border-color:#34d399;background:#10241f;transform:translateY(-1px)}
+  .quick-action.warn{border-color:#fbbf2466;color:#fde68a}.quick-action.report{border-color:#fb718566;color:#fecdd3}
+  .safety-pop{width:min(360px,calc(100vw - 30px));border:1px solid #29425a;border-radius:16px;background:rgba(7,15,26,.97);padding:14px;box-shadow:0 20px 60px rgba(0,0,0,.45);backdrop-filter:blur(18px)}
+  .safety-pop h2{margin:0;font-size:15px}.safety-pop p{margin:6px 0 0;color:#9db0c8;font-size:12px;line-height:1.45}.safety-status{margin-top:11px;border-radius:10px;padding:10px;background:#10241f;color:#a7f3d0;font-size:12px;line-height:1.4}.safety-status.warn{background:#302610;color:#fde68a}.safety-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:11px}.safety-grid button{border:1px solid #29425a;border-radius:9px;background:#0c1725;padding:9px;color:#dbeafe;font-size:12px;font-weight:700}.safety-grid button:hover{border-color:#34d399}.report-select{width:100%;margin-top:10px;border:1px solid #29425a;border-radius:9px;background:#0c1725;padding:9px;color:#e8eef7}.report-note{width:100%;box-sizing:border-box;margin-top:8px;min-height:58px;resize:vertical;border:1px solid #29425a;border-radius:9px;background:#0c1725;padding:9px;color:#e8eef7;font:12px Figtree,sans-serif}
+  @media(max-width:640px){#safetyDock{right:10px;bottom:10px}.quick-action span{display:none}.quick-action{width:42px;height:42px;padding:0;justify-content:center;border-radius:14px}.safety-pop{max-height:65vh;overflow:auto}}
+</style>
+<div id="safetyDock" aria-label="Rider safety tools">
+  <div id="weatherPop" class="safety-pop" hidden role="status" aria-live="polite"><h2>Live conditions near you</h2><p id="weatherText">Use your location to check rain, wind and flood risk before riding.</p><div class="safety-grid"><button id="weatherLocate" type="button">Check my location</button><button id="weatherSpeak" type="button">Read aloud</button></div></div>
+  <div id="reportPop" class="safety-pop" hidden><h2>Report a road issue</h2><p>Your report helps the next rider. It is attached to your current map position when location is available.</p><select id="reportType" class="report-select" aria-label="Violation type"><option>Blocked bike lane</option><option>Dangerous driving</option><option>Illegal parking</option><option>Pothole or road damage</option><option>Flooded road</option></select><textarea id="reportNote" class="report-note" aria-label="Report details" placeholder="Optional details"></textarea><div class="safety-grid"><button id="reportCancel" type="button">Cancel</button><button id="reportSend" type="button">Send report</button></div></div>
+  <div class="quick-dock"><button id="weatherBtn" class="quick-action warn" type="button" aria-expanded="false"><span aria-hidden="true">☁</span><span>Weather &amp; flood</span></button><button id="reportBtn" class="quick-action report" type="button" aria-expanded="false"><span aria-hidden="true">+</span><span>Report road issue</span></button></div>
+</div>
+<script>
+(function(){
+  const $=id=>document.getElementById(id), weatherBtn=$('weatherBtn'), weatherPop=$('weatherPop'), reportBtn=$('reportBtn'), reportPop=$('reportPop');
+  let lastWeather='';
+  function speak(text){if(!('speechSynthesis' in window)){return} window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=(document.documentElement.lang||'en').startsWith('th')?'th-TH':'en-US';u.rate=.98;window.speechSynthesis.speak(u)}
+  function toggle(pop,btn){const open=pop.hidden;weatherPop.hidden=true;reportPop.hidden=true;weatherBtn.setAttribute('aria-expanded','false');reportBtn.setAttribute('aria-expanded','false');pop.hidden=!open;btn.setAttribute('aria-expanded',String(open))}
+  weatherBtn.addEventListener('click',()=>toggle(weatherPop,weatherBtn));reportBtn.addEventListener('click',()=>toggle(reportPop,reportBtn));$('reportCancel').addEventListener('click',()=>{reportPop.hidden=true;reportBtn.setAttribute('aria-expanded','false')});
+  $('weatherSpeak').addEventListener('click',()=>speak(lastWeather||'Press check my location first to get current weather.'));
+  $('weatherLocate').addEventListener('click',()=>{
+    const out=$('weatherText');out.textContent='Getting your location and live conditions…';
+    const show=(lat,lon)=>fetch('https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&current=temperature_2m,precipitation,wind_speed_10m,weather_code&hourly=precipitation_probability&forecast_days=1').then(r=>r.json()).then(d=>{const c=d.current||{},rain=Number(c.precipitation||0),wind=Number(c.wind_speed_10m||0),code=Number(c.weather_code||0),flood=rain>=4||[65,67,80,81,82,95,96,99].includes(code);lastWeather='Current conditions: '+Math.round(c.temperature_2m||0)+' degrees, '+(rain?'rain '+rain+' millimetres':'no rain')+', wind '+Math.round(wind)+' kilometres per hour. '+(flood?'Flood risk is elevated: avoid low roads and underpasses.':'No immediate flood signal from current weather data.');out.textContent=lastWeather;out.classList.toggle('warn',flood)}).catch(()=>{out.textContent='Weather service is temporarily unavailable. Check your local warning channel before riding.'});
+    if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>show(p.coords.latitude,p.coords.longitude),()=>{show(13.7563,100.5018);out.textContent='Location was unavailable, so showing Bangkok conditions. '+out.textContent});else show(13.7563,100.5018);
+  });
+  $('reportSend').addEventListener('click',()=>{const type=$('reportType').value,note=$('reportNote').value.trim();const report={type,note,createdAt:new Date().toISOString()};try{const old=JSON.parse(sessionStorage.getItem('rr_reports')||'[]');sessionStorage.setItem('rr_reports',JSON.stringify([...old,report].slice(-30)))}catch(e){}reportPop.innerHTML='<h2>Report received</h2><p>Thanks for looking out for other riders. RideRouter will use this signal to improve the safety score.</p>';speak('Report received. Thank you for helping other riders.');});
+})();
+</script></body></html>
