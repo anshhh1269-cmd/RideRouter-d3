@@ -174,17 +174,12 @@ button{cursor:pointer;font:inherit;color:inherit}
 
   <header class="flex items-center gap-3 relative">
     <div class="flex items-center gap-2.5 min-w-0">
-      <div class="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-emerald-400/40 bg-emerald-400/10" style="box-shadow:0 0 24px -6px rgba(52,211,153,.8)">
-        <svg viewBox="0 0 32 32" class="h-6 w-6" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M5 24c6 0 4-10 10-10s4 9 12 9" stroke="#3dff8f" stroke-width="2.6"/>
-          <circle cx="5" cy="24" r="2.4" fill="#060a10" stroke="#3dff8f" stroke-width="2"/>
-          <circle cx="27" cy="23" r="2.4" fill="#3dff8f"/>
-          <path d="M13 8h6" stroke="#38bdf8" stroke-width="2.2"/>
-        </svg>
-      </div>
+  <div class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl border border-emerald-400/40 bg-black" style="box-shadow:0 0 24px -6px rgba(52,211,153,.8)">
+  <img src="/riderouter-logo.png" alt="RideRouter cyclist logo" class="h-full w-full object-cover" />
+  </div>
       <div class="min-w-0">
         <div class="font-display text-[22px] font-bold leading-none tracking-wide">RIDE<span class="text-emerald-400">ROUTER</span></div>
-        <div class="mt-0.5 truncate text-[11px] text-slate-400">Safer, shadier, faster rides across Bangkok</div>
+        <div class="mt-0.5 truncate text-[11px] text-slate-400">Google Maps for cyclists — Bangkok, built for safer rides</div>
       </div>
     </div>
     <div class="ml-auto flex items-center gap-2">
@@ -1179,14 +1174,14 @@ async function botSend(q){
   const el=botAdd('bot','');el.innerHTML='<span class="dots"><i></i><i></i><i></i></span>';
   const finish=t=>{bot.history.push({role:'bot',text:t});bot.busy=false;if(bot.speak)Voice.say(t,true)};
   let ok=false;
-  try{const s=await getSample();if(s){const hist=bot.history.slice(-7,-1).map(m=>`${m.role==='user'?'Rider':'Joe'}: ${m.text}`).join('\n');
-    const out=await s(`${BOT_SYS}\n\nAPP DATA\n${botCtx()}${it?`\nApp action already done: ${it.a} ${it.id||''}`:''}\n\nCONVERSATION\n${hist}\nRider: ${q}\nJoe:`,{onText:({text})=>{el.textContent=text;$('#botMsgs').scrollTop=1e6},modelTier:'quick',cache:false});
-    el.textContent=out.text.trim();ok=true;finish(el.textContent)}}catch(e){ok=false}
+  try{const hist=bot.history.slice(-7,-1).map(m=>`${m.role==='user'?'Rider':'Joe'}: ${m.text}`).join('\n');
+  const res=await fetch('/api/joe',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({question:q,context:botCtx()+`${it?`\nApp action already done: ${it.a} ${it.id||''}`:''}`,history:hist})});
+  if(!res.ok)throw new Error('Joe unavailable');const data=await res.json();if(!data.answer)throw new Error('Empty answer');el.textContent=data.answer.trim();ok=true;finish(el.textContent)}catch(e){ok=false}
   if(!ok){const t=localAnswer(q,it);el.textContent='';streamLocal(el,t,()=>finish(t))}
 }
 function botOpen(){
   bot.open=true;$('#bot').classList.remove('translate-x-full');$('#bot').setAttribute('aria-hidden','false');$('#botScrim').classList.remove('pointer-events-none','opacity-0');
-  if(!$('#botMsgs').children.length){botAdd('bot',"Sawasdee! I'm Joe. I can compare your three routes, explain what the telemetry means, and point you to rewards near your start. What are you planning?")}
+  if(!$('#botMsgs').children.length){botAdd('bot',"Sawasdee! I’m Joe, your Bangkok cycling copilot. Ask me anything about routes, flooding, weather, traffic, road rules, bike safety, telemetry, or this app. I’ll use your current ride context and tell you when live data is unavailable. What do you need?")}
   setTimeout(()=>$('#botInput').focus({preventScroll:true}),350);
   getSample().then(s=>{$('#botStatus').textContent=s?'Powered by Claude · Bangkok riding copilot':'Built-in route logic · Claude link unavailable';$('#botDot').style.background=s?'#34d399':'#fbbf24'});
 }
