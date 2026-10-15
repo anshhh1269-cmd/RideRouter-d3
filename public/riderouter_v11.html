@@ -601,8 +601,11 @@ function scaleDeps(){const k=cam.k,ik=1/k;
   deps.flow.forEach(e=>{e.style.strokeDasharray=`${1.2*ik} ${14*ik}`;e.style.setProperty('--dash',(15.2*ik)+'px')});
   deps.dashy.forEach(e=>{e.style.strokeDasharray=`${7*ik} ${6*ik}`});
 }
-function setCam(tx,ty,k){cam.tx=tx;cam.ty=ty;cam.k=k;camG.setAttribute('transform',`translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${k.toFixed(4)})`);scaleDeps();tileTick()}
-let tw=null;
+// The current v11 preview uses a local vector map rather than network raster tiles.
+  // Keep camera updates safe when the optional tile layer is unavailable.
+  function tileTick(){return}
+  function setCam(tx,ty,k){cam.tx=tx;cam.ty=ty;cam.k=k;camG.setAttribute('transform',`translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${k.toFixed(4)})`);scaleDeps();tileTick()}
+  let tw=null;
 function cancelTween(){if(tw){cancelAnimationFrame(tw);tw=null}}
 function flyTo(tx,ty,k,ms=800){ms=Math.max(1,ms);cancelTween();const s={...cam},t0=performance.now();
   const step=now=>{const p=clamp((now-t0)/ms,0,1),e=ease(p);setCam(lerp(s.tx,tx,e),lerp(s.ty,ty,e),lerp(s.k,k,e));tw=p<1?requestAnimationFrame(step):null};tw=requestAnimationFrame(step)}
