@@ -197,8 +197,8 @@ button{cursor:pointer;font:inherit;color:inherit}
         <div class="flex items-center justify-between gap-3"><span class="font-semibold">Voice language</span>
           <div class="flex rounded-lg border border-slate-700 p-0.5 text-xs font-bold"><button data-lang="en" class="langbtn rounded-md px-2.5 py-1">EN</button><button data-lang="th" class="langbtn rounded-md px-2.5 py-1">ไทย</button></div></div>
         <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5">
-          <div class="flex items-center justify-between"><span class="font-semibold">Engine</span><span id="engineTag" class="rounded-full bg-emerald-400/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">BROWSER VOICE</span></div>
-          <p class="mt-1.5 text-[11px] leading-snug text-slate-400">Joe's ElevenLabs voice turns on once ELEVEN_KEY and ELEVEN_VOICE (or a proxy URL) are set in the file.</p>
+          <div class="flex items-center justify-between"><span class="font-semibold">Engine</span><span id="engineTag" class="rounded-full bg-emerald-400/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">ELEVENLABS VOICE</span></div>
+          <p class="mt-1.5 text-[11px] leading-snug text-slate-400">Joe uses ElevenLabs voice guidance through the secure server proxy. Your API key never reaches the browser; browser speech remains the fallback if audio is unavailable.</p>
         </div>
         <button id="testVoice" class="btn-ghost w-full">Test voice prompt</button>
       </div>
@@ -834,11 +834,11 @@ document.addEventListener('pointerdown',()=>ac(),{once:true});
 
 /* Voice layer. Browser speech works everywhere. ElevenLabs plugs in through a server-side proxy:
    the API key must never ship in the page, and this page's CSP blocks direct calls to api.elevenlabs.io. */
-const CFG={ELEVEN_PROXY:'',ELEVEN_KEY:'',ELEVEN_VOICE:'',ELEVEN_LANGS:['en'],ELEVEN_MODEL:'eleven_flash_v2_5',AI_PROXY:''}; // paste your Worker URL into ELEVEN_PROXY
+const CFG={ELEVEN_PROXY:'/api/voice',ELEVEN_LANGS:['en','th'],AI_PROXY:''}; // API key stays server-side in /api/voice
 let voices=[];const loadVoices=()=>{try{voices=speechSynthesis.getVoices()}catch(e){}};
 if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
 const ELC=new Map();
-function elBlob(text){const k=state.lang+'|'+text;let p=ELC.get(k);if(!p){p=fetch(CFG.ELEVEN_KEY?'https://api.elevenlabs.io/v1/text-to-speech/'+CFG.ELEVEN_VOICE+'?output_format=mp3_44100_64':CFG.ELEVEN_PROXY,{method:'POST',headers:CFG.ELEVEN_KEY?{'content-type':'application/json','xi-api-key':CFG.ELEVEN_KEY}:{'content-type':'application/json'},body:JSON.stringify({text:text.slice(0,300),model_id:CFG.ELEVEN_MODEL})}).then(r=>{if(!r.ok)throw new Error(r.status);return r.blob()}).then(b=>URL.createObjectURL(b));ELC.set(k,p);p.catch(()=>ELC.delete(k))}return p}
+function elBlob(text){const k=state.lang+'|'+text;let p=ELC.get(k);if(!p){p=fetch(CFG.ELEVEN_PROXY,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:text.slice(0,500),language:state.lang})}).then(r=>{if(!r.ok)throw new Error(r.status);return r.blob()}).then(b=>URL.createObjectURL(b));ELC.set(k,p);p.catch(()=>ELC.delete(k))}return p}
 async function eleven(text){if(!(CFG.ELEVEN_PROXY||CFG.ELEVEN_KEY)||!CFG.ELEVEN_LANGS.includes(state.lang))return false;try{const u=await elBlob(text);if(window.__ra)window.__ra.pause();try{speechSynthesis.cancel()}catch(e){}const a=window.__ra=new Audio(u);await a.play();return true}catch(e){return false}}
 /* generate the next few turn prompts ahead of time so they play with no delay */
 function warmVoice(from){if(!(CFG.ELEVEN_PROXY||CFG.ELEVEN_KEY)||!ride||state.lang!=='en')return;const M=ride.r.man,i=from?Math.max(0,M.indexOf(from)+1):0;M.slice(i,i+3).forEach(m=>{if(m.dir==='start'||m.dir==='end'&&0)return;elBlob(m.text).catch(()=>{});elBlob('In 400 metres, '+m.text.charAt(0).toLowerCase()+m.text.slice(1)).catch(()=>{})})}
