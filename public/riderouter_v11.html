@@ -838,7 +838,7 @@ const CFG={ELEVEN_PROXY:'/api/voice',ELEVEN_LANGS:['en','th'],AI_PROXY:''}; // A
 let voices=[];const loadVoices=()=>{try{voices=speechSynthesis.getVoices()}catch(e){}};
 if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
 const ELC=new Map();
-function elBlob(text){const k=state.lang+'|'+text;let p=ELC.get(k);if(!p){p=fetch(CFG.ELEVEN_PROXY,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:text.slice(0,500),language:state.lang})}).then(r=>{if(!r.ok)throw new Error(r.status);return r.blob()}).then(b=>URL.createObjectURL(b));ELC.set(k,p);p.catch(()=>ELC.delete(k))}return p}
+function elBlob(text){const lang=state.lang;const k=lang+'|'+text;let p=ELC.get(k);if(!p){p=fetch(CFG.ELEVEN_PROXY,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:text.slice(0,500),language:lang})}).then(r=>{if(!r.ok)throw new Error(r.status);return r.blob()}).then(b=>URL.createObjectURL(b));ELC.set(k,p);p.catch(()=>ELC.delete(k))}return p}
 async function eleven(text){if(!(CFG.ELEVEN_PROXY||CFG.ELEVEN_KEY)||!CFG.ELEVEN_LANGS.includes(state.lang))return false;try{const u=await elBlob(text);if(window.__ra)window.__ra.pause();try{speechSynthesis.cancel()}catch(e){}const a=window.__ra=new Audio(u);await a.play();return true}catch(e){return false}}
 /* generate the next few turn prompts ahead of time so they play with no delay */
 function warmVoice(from){if(!(CFG.ELEVEN_PROXY||CFG.ELEVEN_KEY)||!ride||state.lang!=='en')return;const M=ride.r.man,i=from?Math.max(0,M.indexOf(from)+1):0;M.slice(i,i+3).forEach(m=>{if(m.dir==='start'||m.dir==='end'&&0)return;elBlob(m.text).catch(()=>{});elBlob('In 400 metres, '+m.text.charAt(0).toLowerCase()+m.text.slice(1)).catch(()=>{})})}
@@ -1557,7 +1557,7 @@ document.addEventListener('click',e=>{
   if(vb){const p=$('#voicePanel');p.hidden=!p.hidden;vb.setAttribute('aria-expanded',String(!p.hidden));sfx.tap();return}
   if(!T.closest('#voicePanel')&&!$('#voicePanel').hidden){$('#voicePanel').hidden=true;$('#voiceBtn').setAttribute('aria-expanded','false')}
   const tb=T.closest('[data-tab]');if(tb&&!tb.closest('#voicePanel')){if(!(tb.dataset.tab==='map'&&state.tab==='map'))sfx.tap();setTab(tb.dataset.tab);return}
-  const lg=T.closest('[data-lang]');if(lg){state.lang=lg.dataset.lang;store.set('lang',state.lang);renderVoiceUI();sfx.tap();return}
+  const lg=T.closest('[data-lang]');if(lg){e.preventDefault();const next=lg.dataset.lang;if(next!=='en'&&next!=='th')return;state.lang=next;store.set('lang',next);try{if(window.__ra){window.__ra.pause();window.__ra.currentTime=0;window.__ra=null}speechSynthesis.cancel()}catch(x){}renderVoiceUI();sfx.tap();Voice.say(next==='th'?'เปลี่ยนเป็นภาษาไทยแล้ว':'English voice selected.',true);return}
   const mu=T.closest('[data-mult]');if(mu){state.mult=+mu.dataset.mult;if(ride)ride.mult=state.mult;store.set('mult',state.mult);renderVoiceUI();sfx.tap();return}
   const ch=T.closest('[data-chip]');if(ch){botSend(ch.dataset.chip);return}
   const sw=T.closest('#swVoice');if(sw){state.voice=!state.voice;store.set('voice',state.voice);if(!state.voice)try{speechSynthesis.cancel()}catch(x){}renderVoiceUI();sfx.tap();return}

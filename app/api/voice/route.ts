@@ -5,7 +5,7 @@ const DEFAULT_VOICE_ID = "21m00Tcm4TlvDq8ikWAM"
 export async function POST(request: Request) {
   try {
     const { text, language = "en" } = await request.json()
-    const apiKey = process.env.ELEVENLABS_API_KEY
+    const apiKey = process.env.ELEVENLABS_API_KEY || process.env.ELEVENLABS
     const voiceId = process.env.ELEVENLABS_VOICE_ID || DEFAULT_VOICE_ID
 
     if (!apiKey) {
