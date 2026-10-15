@@ -1381,10 +1381,20 @@ async function pool(items,n,fn){const out=new Array(items.length);let i=0;await 
 async function annotateTiles(rs,note){
   const S=rs.map(r=>sample(r,80)),keys=new Map();
   S.forEach(s=>s.forEach(([la,ln])=>{const ti=Math.floor(la/TILE),tj=Math.floor(ln/TILE);keys.set(ti+'_'+tj,[ti,tj])}));
-  const list=[...keys.values()],errs=[];let done=0,bad=0,good=0;
-  const res=await pool(list,10,async([ti,tj])=>{if(bad>=6&&!good)throw new Error('skipped');try{const r=await fetchTile(ti,tj,errs);good++;return r}catch(e){bad++;throw e}finally{done++;note&&note(done,list.length)}});
+  const list=[...keys.values()],errs=[];let done=0;
+  // Load every corridor tile, then retry only the misses. Never short-circuit the
+  // batch after an early mirror failure: that created the old "partly mapped"
+  // state even when the next mirror would have answered successfully.
+  const load=async([ti,tj])=>{try{return await fetchTile(ti,tj,errs)}catch(e){return null}};
+  let res=await pool(list,12,async key=>{const r=await load(key);done++;note&&note(done,list.length);return r});
+  for(let pass=0;pass<3;pass++){
+    const missing=list.filter((_,i)=>!res[i]);
+    if(!missing.length)break;
+    const retry=await pool(missing,6,async key=>{const r=await load(key);done++;note&&note(Math.min(done,list.length),list.length);return r});
+    let j=0;res=res.map(v=>v||retry[j++]);
+  }
   const ok=res.filter(Boolean).length;
-  if(!ok)throw new Error(`0 of ${list.length} road tiles loaded (${[...new Set(errs)].slice(0,3).join(' | ')||'no reply'})`);
+  if(!ok)throw new Error(`Road data unavailable (${[...new Set(errs)].slice(0,3).join(' | ')||'no reply'})`);
   const byKey=new Map(list.map(([ti,tj],i)=>[ti+'_'+tj,res[i]])),ways=res.filter(Boolean).reduce((a,t)=>a+t.length,0);
   const dseg=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy,t=L?clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L,0,1):0;return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)};
   const att=S.map(s=>s.map(ll=>{const W=byKey.get(Math.floor(ll[0]/TILE)+'_'+Math.floor(ll[1]/TILE));if(!W)return null;const p=proj(ll[0],ll[1]);let best=null,bd=1.1;
