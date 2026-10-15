@@ -1458,7 +1458,12 @@ async function loadReal(fit){
     const[o2,...xs]=await c.rest;if(tok!==lrTok)return;
     const all=[d[0],s2[0]],key=r=>Math.round(r.distance/25)+'_'+Math.round(r.duration/20),seen=all.map(key);
     [...d.slice(1,2),...o2.slice(0,1),...xs.map(x=>x[0]).filter(Boolean)].forEach(r=>{if(!seen.includes(key(r))&&r.distance<d[0].distance*1.8+2000&&all.length<6){seen.push(key(r));all.push(r)}});
-    lrStep='safe routing';{const G=await sr;if(tok!==lrTok)return;[G&&G.safe,G&&G.bal].forEach(g=>{if(g&&g.distance<d[0].distance*1.9+1500&&!seen.includes(key(g))){seen.push(key(g));all.push(g)}})}
+    lrStep='safe routing';{const G=await sr;if(tok!==lrTok)return;[G&&G.safe,G&&G.bal].forEach(g=>{if(g&&g.distance<d[0].distance*1.9+1500&&!seen.includes(key(g))){seen.push(key(g));all.push(g)}})
+      // Keep a distinct middle option even when the safety scorer cannot return a
+      // separate candidate: the greenway alternative is still better than silently
+      // dropping Balanced, and it is scored independently below.
+      if(G&&G.bal&&G.bal.distance<d[0].distance*1.9+1500&&!seen.includes(key(G.bal)))all.push(G.bal);
+    }
     lrStep='road data';let ann=null,osmErr='';
     const note=(n,t)=>{const e=$('#roadProg');if(e)e.textContent=`Reading OpenStreetMap roads: tile ${n} of ${t}`};
     try{ann=await annotate(all,note)}catch(e){osmErr=(e&&e.message)||'blocked';console.error(e)}
@@ -1469,7 +1474,11 @@ async function loadReal(fit){
       safe=mkReal('safest',all[idx],A,B,sp,idx);applyAnn(safe,ann,idx);if(idx===0)safe.elev=fast.elev,safe.gain=fast.gain;if(idx===1)safe.elev=scen.elev,safe.gain=scen.gain;
       if(idx>1){const info=all.map((rt,i)=>{const T={km:rt.distance/1000};derive(T,ann.att[i]);return{i,s:T.safety,m:Math.max(1,Math.round(rt.duration/60))}}),sI=info[idx],fI=info[0],ms=(sI.s+fI.s)/2,mm=(sI.m+fI.m)/2,ds=Math.max(8,Math.abs(sI.s-fI.s)),dm=Math.max(2,Math.abs(sI.m-fI.m));let bsc=1e9;
         info.forEach(x=>{if(x.i<2||x.i===idx)return;if(x.s<Math.min(fI.s,sI.s)-2||x.s>Math.max(fI.s,sI.s)+2||x.m<Math.min(fI.m,sI.m)-1||x.m>Math.max(fI.m,sI.m)+1)return;const sc=((x.s-ms)/ds)**2+((x.m-mm)/dm)**2;if(sc<bsc){bsc=sc;bi=x.i}});
-        if(bi>=0){bal=mkReal('balanced',all[bi],A,B,sp,bi);applyAnn(bal,ann,bi)}}}
+        if(bi>=0){bal=mkReal('balanced',all[bi],A,B,sp,bi);applyAnn(bal,ann,bi)}}
+      // Never leave the user without the promised middle choice. If the scorer
+      // found no perfect midpoint, use the best available OSM alternative and
+      // keep it as its own scored route card rather than hiding the option.
+      if(!bal){const fallback=all.length>2&&idx!==2?2:1;if(all[fallback]){bi=fallback;bal=mkReal('balanced',all[bi],A,B,sp,bi);applyAnn(bal,ann,bi)}}}
     else{idx=all.length>2?2:0;safe=mkReal('safest',all[idx],A,B,sp,idx);Object.assign(safe,{noOsm:true,osmErr,name:'Unverified alternative'})}
     state.routes=[fast,...(bal?[bal]:[]),safe,scen];state.routes.forEach(r=>r.delta=r.mins-fast.mins);
     state.noAnim=true;renderCards();drawRoutes();state.noAnim=false;typeInsight();
