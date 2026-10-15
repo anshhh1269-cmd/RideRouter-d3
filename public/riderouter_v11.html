@@ -271,6 +271,7 @@ button{cursor:pointer;font:inherit;color:inherit}
                   <div class="min-w-0"><div class="eyebrow">Jitter <span id="hJit" class="font-mono normal-case tracking-normal text-slate-300">0.0</span></div><canvas id="hSpark" width="140" height="40" class="h-9 w-full"></canvas></div>
                 </div>
                 <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-800"><div id="hBar" class="h-full rounded-full transition-[width] duration-200" style="width:0%"></div></div>
+                <div id="weatherHud" class="mt-3 hidden rounded-lg border border-sky-400/25 bg-sky-400/[.07] px-3 py-2 text-[12px] leading-snug text-sky-100" role="status" aria-live="polite"></div>
                 <div class="mt-3 flex flex-wrap items-center gap-2">
                   <div class="flex items-center gap-1 rounded-lg border border-slate-700 p-0.5 text-[11px] font-bold" id="multGrp" role="group" aria-label="Demo speed">
                     <button class="multbtn rounded-md px-2 py-1" data-mult="10">10x</button>
@@ -1082,14 +1083,14 @@ const DIRICON={start:'straight',left:'left',right:'right',park:'leaf',end:'flag'
 function startRide(id,mode='demo'){
   const r=state.routes.find(x=>x.id===id);if(!r)return;
   if(state.tab!=='map')setTab('map');
-  ride={mode,liveS:0,gps:null,lt:[],lh:[],jit:0,r,s:0,last:performance.now(),speed:0,mult:mode==='live'?1:state.mult,sec:0,ann:new Set(),holes:new Set(),warned:new Set(),hudAt:0};
+  ride={mode,liveS:0,gps:null,lt:[],lh:[],jit:0,r,s:0,last:performance.now(),speed:0,mult:mode==='live'?1:state.mult,sec:0,ann:new Set(),holes:new Set(),warned:new Set(),hudAt:0,weatherWarned:false};
   state.active=id;drawRoutes();$$('.route-card').forEach(c=>c.classList.toggle('is-active',c.dataset.route===id));
   if(mode==='live')liveStart();document.body.classList.add('riding');['#planner','#cards-wrap','#mapHint'].forEach(s=>{const e=$(s);e&&(e.hidden=true)});$('#hud').hidden=false;$('#multGrp').hidden=$('#demoLbl').hidden=$('[data-act=skip]').hidden=mode==='live';
   $('#rider').innerHTML=`<path id="trail" class="route-line" data-sw="5.5" stroke="#ffffff" opacity=".95" style="filter:drop-shadow(0 0 6px #3dff8f)"/><g class="mk" id="rdr" data-x="0" data-y="0"><circle r="18" fill="#3dff8f" class="pulse" opacity=".4"/><circle r="11.5" fill="#060a10" stroke="#3dff8f" stroke-width="2.6"/><g id="rdrA"><path d="M0-6.8 5.2 5.2 0 2.7-5.2 5.2Z" fill="#3dff8f"/></g></g>`;refreshDeps();
   const P=pointAt(r,0),rc=viewRect(),k=3.4;state.follow=false;flyTo(rc.width/2-P.x*k,rc.height*.6-P.y*k,k,1100);setTimeout(()=>{if(ride)state.follow=true},1200);
   $$('.multbtn').forEach(b=>b.classList.toggle('bg-emerald-400/20',+b.dataset.mult===state.mult));$$('.multbtn').forEach(b=>b.classList.toggle('text-emerald-200',+b.dataset.mult===state.mult));
   $('#hBar').style.background=r.hex;
-  sfx.start();Voice.say(state.lang==='th'?`เริ่มปั่นไป${r.B.th||r.B.n} ระยะทาง ${r.km.toFixed(1)} กิโลเมตร ประมาณ ${r.mins} นาที`:`Starting ${r.name} to ${r.B.n}. ${r.km.toFixed(1)} kilometres, about ${r.mins} minutes.`);
+  sfx.start();refreshWeather(true);clearInterval(weatherTimer);weatherTimer=setInterval(()=>refreshWeather(false),15*60*1000);Voice.say(state.lang==='th'?`เริ่มปั่นไป${r.B.th||r.B.n} ระยะทาง ${r.km.toFixed(1)} กิโลเมตร ประมาณ ${r.mins} นาที`:`Starting ${r.name} to ${r.B.n}. ${r.km.toFixed(1)} kilometres, about ${r.mins} minutes.`);
   requestAnimationFrame(rideLoop);
 }
 function spark(vals,idx){
@@ -1121,7 +1122,7 @@ function rideLoop(now){
   requestAnimationFrame(rideLoop);
 }
 function finishRide(early){
-  if(!ride)return;const R=ride;ride=null;state.follow=false;if(R.wid!=null)navigator.geolocation.clearWatch(R.wid);if(R.onm)removeEventListener('devicemotion',R.onm);
+  if(!ride)return;const R=ride;clearInterval(weatherTimer);weatherTimer=null;ride=null;state.follow=false;if(R.wid!=null)navigator.geolocation.clearWatch(R.wid);if(R.onm)removeEventListener('devicemotion',R.onm);
   const f=clamp(R.s/R.r.len,.06,1),L=compileRide(R.mode==='live'?Object.assign({},R.r,{trace:Array.from({length:Math.max(8,Math.ceil(R.lt.length/f))},(_,i)=>R.lt[i]||0),holes:R.lh}):R.r,f,Math.max(1,Math.round(R.sec/60)),false);L.live=R.mode==='live';
   document.body.classList.remove('riding');$('#hud').hidden=true;['#planner','#cards-wrap','#mapHint'].forEach(s=>{const e=$(s);e&&(e.hidden=false)});$('#rider').innerHTML='';refreshDeps();
   if(PHONE){phoneDone(R);return}state.lastRide=L;survSel=new Set();const ver=!!(R.mode==='live'&&R.cur&&hav(R.cur,[R.r.B.lat,R.r.B.lng])<=150+Math.min(R.cur[2],100));L.verified=ver;if(!ver)L.coins=0;state.coins+=L.coins;updateCoinUI();state.streak=Math.max(state.streak,4);
@@ -1134,12 +1135,31 @@ function finishRide(early){
    J) U BOT
    ============================================================ */
 const bot={open:false,history:[],busy:false,speak:false};
+let sampleFn,currentWeather=null,weatherTimer=null;
+async function getWeather(lat=13.7563,lon=100.5018){
+  try{
+    const j=await jf(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,precipitation,rain,weather_code,wind_speed_10m&hourly=precipitation_probability,precipitation,weather_code&forecast_days=1&timezone=Asia%2FBangkok`,null,7000);
+    const h=j.hourly||{},now=new Date(),idx=Math.min(Math.max(now.getHours(),0),(h.time||[]).length-1),code=j.current?.weather_code??h.weather_code?.[idx]??0,prob=h.precipitation_probability?.[idx]??0,rain=j.current?.rain??j.current?.precipitation??0;
+    const heavy=prob>=60||rain>=2||[65,67,80,81,82,95,96,99].includes(code),label=heavy?'Heavy rain likely':prob>=35?'Rain possible':code>=1?'Mostly cloudy':'Mostly clear';
+    currentWeather={label,heavy,prob,temp:Math.round(j.current?.temperature_2m??0),wind:Math.round(j.current?.wind_speed_10m??0),at:Date.now()};
+    return currentWeather;
+  }catch(e){return currentWeather}
+}
+async function refreshWeather(silent=false){
+  let p={lat:13.7563,lon:100.5018};
+  if(navigator.geolocation)try{const g=await new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(res,rej,{timeout:2500,maximumAge:120000}));p={lat:g.coords.latitude,lon:g.coords.longitude}}catch(e){}
+  const w=await getWeather(p.lat,p.lon);if(!w)return null;
+  const el=$('#weatherHud');if(el){el.hidden=false;el.classList.remove('hidden');el.innerHTML=`<b>${w.heavy?'Weather alert':'Weather check'}:</b> ${w.label}. ${w.temp}°C · rain chance ${w.prob}% · wind ${w.wind} km/h.`}
+  if(ride&&w.heavy&&!silent&&!ride.weatherWarned){ride.weatherWarned=true;Voice.say(state.lang==='th'?`คำเตือน ฝนตกหนักมีแนวโน้ม โปรดระวังและพิจารณาหยุดพัก`:`Weather alert: heavy rain is likely ahead. Ride carefully and consider stopping somewhere covered.`)}
+  return w;
+}
 let sampleFn;
 async function getSample(){if(sampleFn!==undefined)return sampleFn;try{sampleFn=window.claude&&window.claude.use?await Promise.race([window.claude.use('sample'),new Promise(r=>setTimeout(()=>r(null),6000))]):null}catch(e){sampleFn=null}return sampleFn}
 const BOT_SYS=`You are Joe, the friendly AI riding copilot inside RideRouter, a Bangkok cycling navigation app. Reply in the rider's language (English or Thai). Keep it under 70 words, plain text, no markdown. Use the app data below; never invent live traffic, weather, prices or shop stock. If something is an estimate, say so. If asked how safety is known, say this demo uses simulated route data and point to the Safety tab. Suggest one concrete next step.`;
 function botCtx(){
   const A=endpoint(state.A),B=endpoint(state.B),L=state.lastRide,act=state.routes.find(r=>r.id===state.active);
   return [`Trip: ${A&&A.n} to ${B&&B.n}. Selected route: ${act&&act.name}.`,...state.routes.map(r=>`${r.name}: ${r.km.toFixed(1)} km, ${r.mins} mins, +${r.gain} m gain, ${r.flyovers} flyovers, shade ${r.shade==null?'not measured':r.shade+'%'}, safety ${r.safety}/100, bike-lane coverage ${r.lanePct}%, ${r.holes.length} pothole hotspots${r.park?`, passes ${r.park.n}`:''}`),
+    `Weather near rider: ${currentWeather?`${currentWeather.label}, ${currentWeather.temp}°C, rain chance ${currentWeather.prob}%, wind ${currentWeather.wind} km/h.`:'not checked yet; fetch it before answering weather questions.'}`,
     `Coins: ${state.coins}. ${L?`Last ride (${L.sample?'sample':'real'}): ${L.name}, max jitter ${L.max.toFixed(1)} m/s2, smoothness ${L.smooth}/100, ${L.holes.length} pothole alerts.`:''}`,
     `Marketplace: ${PRODUCTS.map(p=>`${p.name} ${p.price} coins at ${p.vendor}`).join('; ')}.`].join('\n');
 }
@@ -1155,6 +1175,7 @@ function intent(q){const s=q.toLowerCase();
 }
 function localAnswer(q,it){
   const r=state.routes.find(x=>x.id===state.active),L=state.lastRide;
+  if(/weather|rain|sun|sunny|forecast|ฝน|อากาศ|แดด|พยากรณ์/i.test(q))return currentWeather?`${currentWeather.label}. It is ${currentWeather.temp}°C, with a ${currentWeather.prob}% rain chance and wind around ${currentWeather.wind} km/h.`:'I could not reach the weather service right now. Please check again before riding.';
   if(!r&&it&&(it.a==='route'||it.a==='start'))return 'Pick a start and destination first, then I can compare the routes.';if(it&&it.a==='route')return `Switched to ${r.name}. ${insightFor(r)}`;
   if(it&&it.a==='start')return `Starting ${r.name}: ${r.km.toFixed(1)} km, about ${r.mins} minutes. I will call out turns and potholes as you ride.`;
   if(it&&it.id==='info')return 'Safety scores blend bike-lane separation, car speed, traffic and surface. This demo runs on simulated data, and the Safety tab shows the method and sources.';
@@ -1170,6 +1191,7 @@ function botAdd(role,text){
 function streamLocal(el,text,done){let i=0;const w=text.split(' ');const t=setInterval(()=>{i++;el.textContent=w.slice(0,i).join(' ');$('#botMsgs').scrollTop=1e6;if(i>=w.length){clearInterval(t);done()}},38)}
 async function botSend(q){
   q=q.trim();if(!q||bot.busy)return;bot.busy=true;botAdd('user',q);bot.history.push({role:'user',text:q});$('#botInput').value='';
+  if(/weather|rain|sun|sunny|forecast|ฝน|อากาศ|แดด|พยากรณ์/i.test(q))await refreshWeather(true);
   const it=intent(q);if(it){if(it.a==='route'){selectRoute(it.id,{silent:true})}else if(it.a==='tab'){setTab(it.id)}else if(it.a==='start'){botClose();setTimeout(()=>chooseMode(state.active),400)}}
   const el=botAdd('bot','');el.innerHTML='<span class="dots"><i></i><i></i><i></i></span>';
   const finish=t=>{bot.history.push({role:'bot',text:t});bot.busy=false;if(bot.speak)Voice.say(t,true)};
