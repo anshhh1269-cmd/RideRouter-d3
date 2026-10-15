@@ -179,7 +179,7 @@ button{cursor:pointer;font:inherit;color:inherit}
   </div>
       <div class="min-w-0">
         <div class="font-display text-[22px] font-bold leading-none tracking-wide">RIDE<span class="text-emerald-400">ROUTER</span></div>
-        <div class="mt-0.5 truncate text-[11px] text-slate-400">Google Maps for cyclists — Bangkok, built for safer rides</div>
+        <div class="mt-0.5 truncate text-[11px] text-slate-400">Bangkok’s safer cycling cockpit — ride bright, ride aware</div>
       </div>
     </div>
     <div class="ml-auto flex items-center gap-2">
@@ -1135,10 +1135,10 @@ function finishRide(early){
    J) U BOT
    ============================================================ */
 const bot={open:false,history:[],busy:false,speak:false};
-let sampleFn,currentWeather=null,weatherTimer=null;
-async function getWeather(lat=13.7563,lon=100.5018){
+let sampleFn,currentWeather=null,weatherTimer=null,weatherLocation=null;
+async function getWeather(lat,lon){
   try{
-    const j=await jf(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,precipitation,rain,weather_code,wind_speed_10m&hourly=precipitation_probability,precipitation,weather_code&forecast_days=1&timezone=Asia%2FBangkok`,null,7000);
+    const j=await jf(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,precipitation,rain,weather_code,wind_speed_10m&hourly=precipitation_probability,precipitation,weather_code&forecast_days=1&timezone=auto`,null,7000);
     const h=j.hourly||{},now=new Date(),idx=Math.min(Math.max(now.getHours(),0),(h.time||[]).length-1),code=j.current?.weather_code??h.weather_code?.[idx]??0,prob=h.precipitation_probability?.[idx]??0,rain=j.current?.rain??j.current?.precipitation??0;
     const heavy=prob>=60||rain>=2||[65,67,80,81,82,95,96,99].includes(code),label=heavy?'Heavy rain likely':prob>=35?'Rain possible':code>=1?'Mostly cloudy':'Mostly clear';
     currentWeather={label,heavy,prob,temp:Math.round(j.current?.temperature_2m??0),wind:Math.round(j.current?.wind_speed_10m??0),at:Date.now()};
@@ -1146,8 +1146,9 @@ async function getWeather(lat=13.7563,lon=100.5018){
   }catch(e){return currentWeather}
 }
 async function refreshWeather(silent=false){
-  let p={lat:13.7563,lon:100.5018};
-  if(navigator.geolocation)try{const g=await new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(res,rej,{timeout:2500,maximumAge:120000}));p={lat:g.coords.latitude,lon:g.coords.longitude}}catch(e){}
+  let p=null;
+  if(navigator.geolocation)try{const g=await new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(res,rej,{timeout:5000,maximumAge:120000,enableHighAccuracy:false}));p={lat:g.coords.latitude,lon:g.coords.longitude};weatherLocation={lat:p.lat,lon:p.lon,source:'device GPS'}}catch(e){weatherLocation=null}
+  if(!p){currentWeather=null;const el=$('#weatherHud');if(el){el.hidden=false;el.classList.remove('hidden');el.textContent=state.lang==='th'?'เปิดตำแหน่ง GPS เพื่อดูสภาพอากาศจริง ณ จุดที่คุณอยู่':'Location permission is needed for truthful weather at your current position.'}return null}
   const w=await getWeather(p.lat,p.lon);if(!w)return null;
   const el=$('#weatherHud');if(el){el.hidden=false;el.classList.remove('hidden');el.innerHTML=`<b>${w.heavy?'Weather alert':'Weather check'}:</b> ${w.label}. ${w.temp}°C · rain chance ${w.prob}% · wind ${w.wind} km/h.`}
   if(ride&&w.heavy&&!silent&&!ride.weatherWarned){ride.weatherWarned=true;Voice.say(state.lang==='th'?`คำเตือน ฝนตกหนักมีแนวโน้ม โปรดระวังและพิจารณาหยุดพัก`:`Weather alert: heavy rain is likely ahead. Ride carefully and consider stopping somewhere covered.`)}
@@ -1158,7 +1159,7 @@ const BOT_SYS=`You are Joe, the friendly AI riding copilot inside RideRouter, a 
 function botCtx(){
   const A=endpoint(state.A),B=endpoint(state.B),L=state.lastRide,act=state.routes.find(r=>r.id===state.active);
   return [`Trip: ${A&&A.n} to ${B&&B.n}. Selected route: ${act&&act.name}.`,...state.routes.map(r=>`${r.name}: ${r.km.toFixed(1)} km, ${r.mins} mins, +${r.gain} m gain, ${r.flyovers} flyovers, shade ${r.shade==null?'not measured':r.shade+'%'}, safety ${r.safety}/100, bike-lane coverage ${r.lanePct}%, ${r.holes.length} pothole hotspots${r.park?`, passes ${r.park.n}`:''}`),
-    `Weather near rider: ${currentWeather?`${currentWeather.label}, ${currentWeather.temp}°C, rain chance ${currentWeather.prob}%, wind ${currentWeather.wind} km/h.`:'not checked yet; fetch it before answering weather questions.'}`,
+    `Weather at the rider's current device GPS position: ${currentWeather?`${currentWeather.label}, ${currentWeather.temp}°C, rain chance ${currentWeather.prob}%, wind ${currentWeather.wind} km/h.`:'not available until location permission is granted and the live forecast is fetched.'}. Never guess or use Bangkok defaults.`,
     `Coins: ${state.coins}. ${L?`Last ride (${L.sample?'sample':'real'}): ${L.name}, max jitter ${L.max.toFixed(1)} m/s2, smoothness ${L.smooth}/100, ${L.holes.length} pothole alerts.`:''}`,
     `Marketplace: ${PRODUCTS.map(p=>`${p.name} ${p.price} coins at ${p.vendor}`).join('; ')}.`].join('\n');
 }
@@ -1174,7 +1175,7 @@ function intent(q){const s=q.toLowerCase();
 }
 function localAnswer(q,it){
   const r=state.routes.find(x=>x.id===state.active),L=state.lastRide;
-  if(/weather|rain|sun|sunny|forecast|ฝน|อากาศ|แดด|พยากรณ์/i.test(q))return currentWeather?`${currentWeather.label}. It is ${currentWeather.temp}°C, with a ${currentWeather.prob}% rain chance and wind around ${currentWeather.wind} km/h.`:'I could not reach the weather service right now. Please check again before riding.';
+  if(/weather|rain|sun|sunny|forecast|ฝน|อากาศ|แดด|พยากรณ์/i.test(q))return currentWeather?`${currentWeather.label}. It is ${currentWeather.temp}°C, with a ${currentWeather.prob}% rain chance and wind around ${currentWeather.wind} km/h.`:'I do not have a truthful current-location forecast yet. Allow location access and ask again before riding.';
   if(!r&&it&&(it.a==='route'||it.a==='start'))return 'Pick a start and destination first, then I can compare the routes.';if(it&&it.a==='route')return `Switched to ${r.name}. ${insightFor(r)}`;
   if(it&&it.a==='start')return `Starting ${r.name}: ${r.km.toFixed(1)} km, about ${r.mins} minutes. I will call out turns and potholes as you ride.`;
   if(it&&it.id==='info')return 'Safety scores blend bike-lane separation, car speed, traffic and surface. This demo runs on simulated data, and the Safety tab shows the method and sources.';
