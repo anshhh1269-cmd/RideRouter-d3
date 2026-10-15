@@ -1055,7 +1055,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&PHONE&&ri
 function silentWav(){const n=8000,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);new Uint8Array(b,44).fill(128);return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
 function askRide(q){q=q||'';const R=ride;if(!R)return;const r=R.r,th=state.lang==='th',left=Math.max(0,(r.len-R.s)/PX),mins=Math.max(1,Math.round(r.mins*(1-R.s/r.len))),nx=r.man.find(m=>m.s>R.s+8),say=t=>Voice.say(t,true),dm=nx?Math.max(10,Math.round((nx.s-R.s)/PX*1000/10)*10):0;
   if(/repeat|again|ซ้ำ/i.test(q)&&lastSaid)return say(lastSaid);
-  if(/\beta\b|how long|minutes|กี่นาที|นาที/i.test(q))return say(th?`อีกประมาณ ${mins} นาที`:`About ${mins} minutes to go.`);
+  if(/\beta\b|how long|minutes|กี่นาท��|นาที/i.test(q))return say(th?`อีกประมาณ ${mins} นาที`:`About ${mins} minutes to go.`);
   if(/how far|distance|left|remaining|ไกล/i.test(q))return say(th?`เหลืออีก ${left.toFixed(1)} กิโลเมตร`:`${left.toFixed(1)} kilometres left.`);
   if(/speed|เร็ว/i.test(q))return say(R.gps&&R.gps.speed!=null?(th?`${Math.round(R.gps.speed)} กิโลเมตรต่อชั่วโมง`:`${Math.round(R.gps.speed)} kilometres per hour.`):(th?'ยังไม่มีสัญญาณจีพีเอส':'No GPS speed yet.'));
   if(/next|turn|where|เลี้ยว|ถัดไป/i.test(q)||!q)return say(!nx?(th?'ไม่มีทางเลี้ยวแล้ว':'No more turns.'):th?`ถัดไป ${THDIR[nx.dir]||''} อีก ${dm} เมตร`:nx.dir==='end'?`You arrive in ${dm} metres.`:`In ${dm} metres, ${nx.text.charAt(0).toLowerCase()+nx.text.slice(1)}`);
@@ -1153,7 +1153,6 @@ async function refreshWeather(silent=false){
   if(ride&&w.heavy&&!silent&&!ride.weatherWarned){ride.weatherWarned=true;Voice.say(state.lang==='th'?`คำเตือน ฝนตกหนักมีแนวโน้ม โปรดระวังและพิจารณาหยุดพัก`:`Weather alert: heavy rain is likely ahead. Ride carefully and consider stopping somewhere covered.`)}
   return w;
 }
-let sampleFn;
 async function getSample(){if(sampleFn!==undefined)return sampleFn;try{sampleFn=window.claude&&window.claude.use?await Promise.race([window.claude.use('sample'),new Promise(r=>setTimeout(()=>r(null),6000))]):null}catch(e){sampleFn=null}return sampleFn}
 const BOT_SYS=`You are Joe, the friendly AI riding copilot inside RideRouter, a Bangkok cycling navigation app. Reply in the rider's language (English or Thai). Keep it under 70 words, plain text, no markdown. Use the app data below; never invent live traffic, weather, prices or shop stock. If something is an estimate, say so. If asked how safety is known, say this demo uses simulated route data and point to the Safety tab. Suggest one concrete next step.`;
 function botCtx(){
