@@ -1318,6 +1318,8 @@ async function annotateNodes(rs){
   return{att,S,tiles:{ok:1,total:1,ways:ways.length}}}
 function annotate(rs,note){return annotateTiles(rs,note)}
 const TILE=.01,TILES=new Map(),SKIP='steps|corridor|platform|proposed|construction|elevator|raceway|bus_guideway|footway|pedestrian|bridleway';
+// Keep safety planning bounded: a route must never wait indefinitely on one OSM mirror.
+const SAFETY_SCAN_LIMIT=10000, TILE_REQUEST_LIMIT=2600;
 /* One small Overpass query per ~1 km tile, tried across several mirrors, cached for the session.
    Big around-polyline queries are what time out; small bbox tiles are cheap for the server. */
 const TKEEP=['highway','name','name:en','ref','maxspeed','lanes','bicycle','cycleway','cycleway:left','cycleway:right','cycleway:both','bridge','motorroad','expressway','oneway','junction'];
@@ -1328,14 +1330,14 @@ const hydrate=ws=>ws.map(w=>{const g=w.g.map(p=>proj(p[0],p[1]));let x0=1e9,y0=1
 /* Hedged request: ask one mirror, and if it has not answered in 1.4 s (or it fails) ask the next one too. First good reply wins, the rest are cancelled. */
 function hedge(q,errs){return new Promise((res,rej)=>{const cs=[],n=Math.min(5,MIRRORS.length),st=Math.floor(Math.random()*MIRRORS.length);let next=0,fails=0,done=false,timer;
   const fin=(ok,v)=>{if(done)return;done=true;clearTimeout(timer);cs.forEach(c=>{try{c.abort()}catch(e){}});ok?res(v):rej(v)};
-  const go=()=>{if(done||next>=n)return;clearTimeout(timer);const u=MIRRORS[(st+next++)%MIRRORS.length],c=new AbortController();cs.push(c);const tm=setTimeout(()=>c.abort(),8000);
+  const go=()=>{if(done||next>=n)return;clearTimeout(timer);const u=MIRRORS[(st+next++)%MIRRORS.length],c=new AbortController();cs.push(c);const tm=setTimeout(()=>c.abort(),TILE_REQUEST_LIMIT);
     fetch(u+'?data='+encodeURIComponent(q),{signal:c.signal}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(j=>{if(!j||!Array.isArray(j.elements)||(!j.elements.length&&j.remark))throw new Error('busy');fin(true,j)})
     .catch(e=>{if(done)return;let h='?';try{h=new URL(u).host}catch(x){}errs.push(h+': '+((e&&e.message)||'blocked'));if(++fails>=n)fin(false,new Error('all mirrors failed'));else go()}).finally(()=>clearTimeout(tm));
-    timer=setTimeout(go,700)};
+    timer=setTimeout(go,240)};
   go()})}
 function fetchTile(ti,tj,errs){
   const key=ti+'_'+tj;if(TILES.has(key))return TILES.get(key);
-  const pad=.0004,q=`[out:json][timeout:10];way["highway"]["highway"!~"^(${SKIP})$"](${(ti*TILE-pad).toFixed(5)},${(tj*TILE-pad).toFixed(5)},${((ti+1)*TILE+pad).toFixed(5)},${((tj+1)*TILE+pad).toFixed(5)});out tags geom qt;`;
+  const pad=.0004,q=`[out:json][timeout:5];way["highway"]["highway"!~"^(${SKIP})$"](${(ti*TILE-pad).toFixed(5)},${(tj*TILE-pad).toFixed(5)},${((ti+1)*TILE+pad).toFixed(5)},${((tj+1)*TILE+pad).toFixed(5)});out tags geom qt;`;
   const pr=(async()=>{const c=await idbGet('v2_'+key);if(c&&Date.now()-c.t<6048e5)return hydrate(c.w);
     const j=await hedge(q,errs);
     const w=j.elements.filter(x=>x.geometry&&x.geometry.length>1).map(x=>{const t={};TKEEP.forEach(k=>{if(x.tags&&x.tags[k]!=null)t[k]=x.tags[k]});return{t,g:x.geometry.map(p=>[+p.lat.toFixed(5),+p.lon.toFixed(5)])}});
@@ -1387,7 +1389,7 @@ async function annotateTiles(rs,note){
   // state even when the next mirror would have answered successfully.
   const load=async([ti,tj])=>{try{return await fetchTile(ti,tj,errs)}catch(e){return null}};
   let res=await pool(list,12,async key=>{const r=await load(key);done++;note&&note(done,list.length);return r});
-  for(let pass=0;pass<3;pass++){
+  for(let pass=0;pass<1;pass++){
     const missing=list.filter((_,i)=>!res[i]);
     if(!missing.length)break;
     const retry=await pool(missing,6,async key=>{const r=await load(key);done++;note&&note(Math.min(done,list.length),list.length);return r});
