@@ -6,7 +6,7 @@
 .cmp-s{font-size:11px;font-weight:700}.cmp-it i{position:absolute;top:4px;right:6px;font-style:normal;font-size:9px;color:#6ee7b7;font-weight:700}
 @media(min-width:1024px){.cmp{padding:.1rem .25rem .6rem 0}}
 body.phone header,body.phone #nav,body.phone #planner,body.phone #cards-wrap,body.phone #mapHint,body.phone #botBtn,body.phone #bot,body.phone #s-post,body.phone #s-coins,body.phone #s-info{display:none!important}
-body.phone .map-panel{left:0!important}body.phone #multGrp,body.phone #demoLbl,body.phone [data-act=skip]{display:none!important}
+body.phone .map-panel{left:0!important}body.phone #multGrp,body.phone #demoLbl,body.phone [data-act=skip]{display:none!important}body.phone #phoneTools{left:12px!important;right:12px!important;top:auto!important;bottom:calc(18px + env(safe-area-inset-bottom,0px));display:flex!important;gap:8px!important}body.phone #phoneTools button{flex:1;min-height:48px;font-size:14px}body.phone #phoneTools [data-act=eyes]{background:rgba(11,19,32,.94);border-color:rgba(61,255,143,.5);color:#d1fae5}
 #qrBox svg{width:100%;height:100%}
 </style></head><body>
 <title>RideRouter</title>
@@ -314,7 +314,7 @@ button{cursor:pointer;font:inherit;color:inherit}
 <div id="botScrim" class="pointer-events-none fixed inset-0 z-[70] bg-black/60 opacity-0 backdrop-blur-sm transition-opacity duration-300"></div>
 <div id="phoneStart" hidden class="fixed inset-0 z-[80] grid place-items-center bg-slate-950/85 p-6 text-center"><div class="gl-card glass static w-full max-w-sm p-6" style="--c:#3dff8f"><div class="eyebrow">RideRouter live map</div><h3 id="phoneTitle" class="font-display mt-1 text-[26px] font-bold leading-tight">Your route</h3><p id="phoneMsg" class="mt-2 text-[13px] leading-snug text-slate-300"></p><button id="phoneBtn" hidden class="btn-neon mt-4 w-full" data-act="phoneGo">Start riding</button></div></div>
 <div id="phoneTools" hidden class="fixed left-3 top-[6.8rem] z-[85] flex gap-2"><button data-act="ask" class="btn-neon !py-2">Ask Joe</button><button data-act="eyes" class="btn-ghost !py-2">Eyes-free</button></div>
-<div id="dimOv" hidden data-act="ask" class="fixed inset-0 z-[95] flex flex-col items-center justify-center bg-black text-center"><div class="text-[15px] font-semibold text-slate-600">Eyes-free mode</div><div class="mt-1 px-8 text-[12px] leading-snug text-slate-700">Turns and voice keep going. Tap anywhere to ask Joe, or press your headphone button.</div><button data-act="eyes" class="mt-10 rounded-full border border-slate-800 px-4 py-2 text-[12px] text-slate-600">Show map</button></div>
+<div id="dimOv" hidden data-act="ask" class="fixed inset-0 z-[95] flex flex-col items-center justify-center bg-black text-center"><div class="text-[15px] font-semibold text-slate-600">Eyes-free mode</div><div class="mt-1 px-8 text-[12px] leading-snug text-slate-700">Turns and voice keep going. Ask distance, ETA, weather, or anything about your ride.</div><button data-act="eyes" class="mt-10 rounded-full border border-slate-800 px-4 py-2 text-[12px] text-slate-600">Show map</button></div>
 <aside id="bot" class="glass fixed bottom-0 right-0 top-0 z-[71] flex w-full translate-x-full flex-col border-l border-slate-800 transition-transform duration-500 sm:w-[420px]" style="transition-timing-function:cubic-bezier(.2,.8,.2,1);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-right:env(safe-area-inset-right,0px)" aria-hidden="true">
   <div class="flex items-center gap-3 border-b border-slate-800 p-4">
     <div id="botAvatar" class="orb grid h-11 w-11 place-items-center rounded-xl border border-emerald-400/50 bg-emerald-400/10 text-emerald-300"></div>
@@ -457,10 +457,10 @@ const RDEF={
  fastest:{id:'fastest',name:'Fastest Direct',hex:'#38bdf8',speed:18,icon:'zap',rough:.62},
  scenic:{id:'scenic',name:'Scenic Greenway',hex:'#4ade80',speed:15.5,icon:'leaf',rough:.42},
  safest:{id:'safest',name:'Safest Streets',hex:'#fbbf24',speed:14,icon:'shield',rough:.36},
- balanced:{id:'balanced',name:'Balanced',hex:'#a78bfa',speed:16,icon:'route',rough:.45}
+ balanced:{id:'balanced',name:'Balanced · Fast + Safe',hex:'#a78bfa',speed:16.5,icon:'route',rough:.40}
 };
 const FIRSTRUN=store.get('coins',null)===null;if(FIRSTRUN)store.set('coins',400);
-const state={A:'benj',B:'ari',pin:null,routes:[],active:'scenic',tab:'map',
+const state={A:'benj',B:'ari',pin:null,routes:[],active:'fastest',tab:'map',
   coins:store.get('coins',400),streak:store.get('streak',4),lastRide:null,mult:store.get('mult',20),follow:false,
   voice:store.get('voice',true),sfx:store.get('sfx',true),lang:store.get('lang','en'),compact:false};
 const EXTRA={};const endpoint=id=>id==='pin'?state.pin:(poi(id)||EXTRA[id]);
@@ -835,7 +835,7 @@ document.addEventListener('pointerdown',()=>ac(),{once:true});
 
 /* Voice layer. Browser speech works everywhere. ElevenLabs plugs in through a server-side proxy:
    the API key must never ship in the page, and this page's CSP blocks direct calls to api.elevenlabs.io. */
-const CFG={ELEVEN_PROXY:'/api/voice',ELEVEN_LANGS:['en','th'],AI_PROXY:''}; // API key stays server-side in /api/voice
+const CFG={ELEVEN_PROXY:'/api/voice',ELEVEN_LANGS:['en','th'],AI_PROXY:'/api/joe'}; // API key stays server-side in /api/voice
 let voices=[];const loadVoices=()=>{try{voices=speechSynthesis.getVoices()}catch(e){}};
 if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
 const ELC=new Map();
@@ -882,7 +882,7 @@ const FARE={grab:[45,16],bolt:[35,13],co2:.18};
 const impactOf=(km,avg,mins,kg)=>{kg=kg||store.get('weight',65);const met=avg<16?4:avg<19?6.8:avg<22.5?8:avg<25.6?10:12,fare=([b,k])=>km<.3?0:Math.round(Math.max(35,b+k*km));return{kg,cal:Math.round(met*kg*mins/60),co2:+(km*FARE.co2).toFixed(2),grab:fare(FARE.grab),bolt:fare(FARE.bolt)}};
 function compileRide(r,f,mins,sample){
   const n=Math.max(8,Math.round(r.trace.length*f)),tr=r.trace.slice(0,n),hs=r.holes.filter(h=>h.t<=f).map(h=>({...h,t:h.t/f})),base=tr.filter(v=>v<3.5);
-  const rms=Math.sqrt(base.reduce((a,v)=>a+v*v,0)/Math.max(base.length,1)),smooth=clamp(Math.round(100-rms*45-hs.length*1.2),35,99),km=r.km*f,coins=Math.round(km*20+Math.max(0,smooth-60)*.8+10);
+  const rms=Math.sqrt(base.reduce((a,v)=>a+v*v,0)/Math.max(base.length,1)),smooth=clamp(Math.round(100-rms*45-hs.length*1.2),35,99),km=r.km*f,coins=Math.round(km*2+Math.max(0,smooth-60)*.8+10);
   return{sample:!!sample,route:r.id,name:r.name,hex:r.hex,from:r.A.n,to:r.B.n,km,mins,avg:km/(mins/60),trace:tr,max:Math.max(...tr),rms,smooth,holes:hs,coins,done:f>=.98,survey:null,...impactOf(km,km/(mins/60),mins)};
 }
 function traceSVG(L){
@@ -1047,25 +1047,25 @@ async function phoneBoot(){
   if(!pts||pts.length<2){say('Link problem','No route found in this link.');return}
   say('Loading route','Fetching the roads…');
   const mk=(i,n,la,ln)=>(EXTRA[i]={id:i,n,th:n,lat:la,lng:ln,xy:proj(la,ln),t:'pin'}),a=pts[0],b=pts[pts.length-1],A=mk('ph_a','Start',a[0],a[1]),B=mk('ph_b',d.n||'Destination',b[0],b[1]);state.A='ph_a';state.B='ph_b';
-  try{const rt=(await osrm(pts,false))[0],R=mkReal('safest',rt,A,B,{p:null,side:1},0);R.name='your route';R.delta=0;state.routes=[R];state.active=R.id;drawRoutes();fitView(R.pts,1);say(d.n||'Your route',`${R.km.toFixed(1)} km, about ${R.mins} min. Tap start, then keep this screen open.`,true)}
+  try{const rt=(await osrm(pts,false))[0],R=mkReal('fastest',rt,A,B,{p:null,side:1},0);R.name='your route';R.delta=0;state.routes=[R];state.active=R.id;drawRoutes();fitView(R.pts,1);say(d.n||'Your route',`${R.km.toFixed(1)} km, about ${R.mins} min. Tap start, then keep this screen open.`,true)}
   catch(e){say('Could not load route','Check your connection and reload this page.')}}
 let lastSaid='',mutedUntil=0,rec=null,wantListen=false,armed=false,armT,dimOn=false;
 const wl=()=>{try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>window.__wl=l).catch(()=>{})}catch(e){}};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&PHONE&&ride)wl()});
 function silentWav(){const n=8000,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);new Uint8Array(b,44).fill(128);return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
-function askRide(q){q=q||'';const R=ride;if(!R)return;const r=R.r,th=state.lang==='th',left=Math.max(0,(r.len-R.s)/PX),mins=Math.max(1,Math.round(r.mins*(1-R.s/r.len))),nx=r.man.find(m=>m.s>R.s+8),say=t=>Voice.say(t,true),dm=nx?Math.max(10,Math.round((nx.s-R.s)/PX*1000/10)*10):0;
+async function askRide(q){q=q||'';const th=state.lang==='th',say=t=>Voice.say(t,true);if(/weather|rain|sun|forecast|ฝน|อากาศ|แดด|พยากรณ์/i.test(q)){const w=currentWeather||await refreshWeather(true);return say(w?(th?`${w.label} อุณหภูมิ ${w.temp} องศา โอกาสฝน ${w.prob} เปอร์เซ็นต์ ลม ${w.wind} กิโลเมตรต่อชั่วโมง`:`${w.label}. It is ${w.temp} degrees, with a ${w.prob}% chance of rain and wind at ${w.wind} kilometres per hour.`):(th?'ยังดูสภาพอากาศไม่ได้ กรุณาอนุญาตตำแหน่ง':'I cannot get truthful weather yet. Please allow location access.'))}const R=ride;if(!R)return botSend(q);const r=R.r,left=Math.max(0,(r.len-R.s)/PX),mins=Math.max(1,Math.round(r.mins*(1-R.s/r.len))),nx=r.man.find(m=>m.s>R.s+8),dm=nx?Math.max(10,Math.round((nx.s-R.s)/PX*1000/10)*10):0;
   if(/repeat|again|ซ้ำ/i.test(q)&&lastSaid)return say(lastSaid);
   if(/\beta\b|how long|minutes|กี่นาท��|นาที/i.test(q))return say(th?`อีกประมาณ ${mins} นาที`:`About ${mins} minutes to go.`);
   if(/how far|distance|left|remaining|ไกล/i.test(q))return say(th?`เหลืออีก ${left.toFixed(1)} กิโลเมตร`:`${left.toFixed(1)} kilometres left.`);
   if(/speed|เร็ว/i.test(q))return say(R.gps&&R.gps.speed!=null?(th?`${Math.round(R.gps.speed)} กิโลเมตรต่อชั่วโมง`:`${Math.round(R.gps.speed)} kilometres per hour.`):(th?'ยังไม่มีสัญญาณจีพีเอส':'No GPS speed yet.'));
   if(/next|turn|where|เลี้ยว|ถัดไป/i.test(q)||!q)return say(!nx?(th?'ไม่มีทางเลี้ยวแล้ว':'No more turns.'):th?`ถัดไป ${THDIR[nx.dir]||''} อีก ${dm} เมตร`:nx.dir==='end'?`You arrive in ${dm} metres.`:`In ${dm} metres, ${nx.text.charAt(0).toLowerCase()+nx.text.slice(1)}`);
   const fb=()=>say(th?'ถามได้เรื่องทางเลี้ยวถัดไป ระยะทางที่เหลือ เวลา หรือความเร็ว':'I can tell you the next turn, distance left, ETA or speed.');
-  if(CFG.AI_PROXY)fetch(CFG.AI_PROXY,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({q,ctx:`Cycling to ${r.B.n}. ${left.toFixed(1)} km left, about ${mins} min. Next: ${nx?nx.text+' in '+dm+' m':'none'}.`,lang:state.lang})}).then(x=>x.json()).then(j=>j&&j.text?say(j.text):fb()).catch(fb);else fb()}
+  if(CFG.AI_PROXY)fetch(CFG.AI_PROXY,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({q,ctx:`Cycling to ${r.B.n}. ${left.toFixed(1)} km left, about ${mins} min. Next: ${nx?nx.text+' in '+dm+' m':'none'}.`,lang:state.lang})}).then(x=>x.json()).then(j=>j&&(j.answer||j.text)?say(j.answer||j.text):fb()).catch(fb);else fb()}
 function listen(on){wantListen=on;if(!on){try{rec&&rec.stop()}catch(e){}rec=null;return}
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast('Voice commands need Chrome on Android or Safari 14.5+. Use your headphone button instead.','info');return}
   if(rec)return;rec=new SR();rec.continuous=true;rec.interimResults=false;rec.lang=state.lang==='th'?'th-TH':'en-US';
   rec.onresult=e=>{const t=e.results[e.results.length-1][0].transcript.trim();if(Date.now()<mutedUntil)return;if(armed||/\bjoe\b|next turn|how far|how long|\beta\b|repeat|speed|โจ|เลี้ยว|อีกไกล|กี่นาที/i.test(t)){armed=false;askRide(t.replace(/\bhey\b|\bjoe\b/ig,''))}};
-  rec.onend=()=>{rec=null;if(wantListen&&ride)setTimeout(()=>listen(true),400)};rec.onerror=ev=>{if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){wantListen=false;toast('Microphone blocked: voice commands are off','warn')}};
+  rec.onend=()=>{rec=null;if(wantListen)setTimeout(()=>listen(true),250)};rec.onerror=ev=>{if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){wantListen=false;toast('Microphone blocked: allow access once','warn')}else if(wantListen){rec=null;setTimeout(()=>listen(true),500)}};
   try{rec.start()}catch(e){}}
 function askJoe(){if(rec){armed=true;clearTimeout(armT);armT=setTimeout(()=>armed=false,9000);Voice.say(state.lang==='th'?'ว่าไง':'Yes?',true)}else askRide('next turn')}
 function toggleDim(v){dimOn=v==null?!dimOn:v;$('#dimOv').hidden=!dimOn}
@@ -1075,7 +1075,7 @@ function stopEyes(){listen(false);toggleDim(false);try{window.__keep&&window.__k
 function phoneGo(){const R=state.routes[0];if(!R)return;$('#phoneStart').hidden=true;wl();ac();startRide(R.id,'live');
   try{const a=window.__keep||(window.__keep=new Audio(silentWav()));a.loop=true;a.volume=.05;a.play().catch(()=>{})}catch(e){}
   mediaSess();listen(true);warmVoice();$('#phoneTools').hidden=false;
-  Voice.say(state.lang==='th'?'โหมดแฮนด์ฟรี พูดว่า โจ แล้วถามทางเลี้ยวถัดไป หรือกดปุ่มหูฟัง':'Hands-free is on. Say Joe, then ask for the next turn, distance left or ETA. Or press your headphone button.',true);
+  Voice.say(state.lang==='th'?'โหมดแฮนด์ฟรี พูดว่า โจ แล้วถามทางเลี้ยวถัดไป หรือกดปุ่มหูฟัง':'Hands-free is on. Ask for distance, ETA, weather, or anything about your ride.',true);
   setTimeout(()=>{if(ride&&!dimOn)toggleDim(true)},20000)}
 function phoneDone(R){stopEyes();sfx.arrive();$('#phoneTitle').textContent='You have arrived';$('#phoneMsg').textContent=R.r.B.n;$('#phoneBtn').hidden=true;$('#phoneStart').hidden=false;Voice.say(state.lang==='th'?'ถึงที่หมายแล้ว':`You have arrived at ${R.r.B.n}.`)}
 let ride=null;
@@ -1105,7 +1105,7 @@ function rideLoop(now){
   const P=pointAt(r,R.s),f=R.s/r.len,rd=$('#rdr');
   if(rd){rd.dataset.x=P.x.toFixed(1);rd.dataset.y=P.y.toFixed(1);rd.setAttribute('transform',`translate(${P.x.toFixed(1)} ${P.y.toFixed(1)}) scale(${(1/cam.k).toFixed(4)})`);$('#rdrA').setAttribute('transform',`rotate(${P.ang.toFixed(0)})`)}
   let i=0;while(i<r.cum.length-1&&r.cum[i+1]<=R.s)i++;$('#trail').setAttribute('d',pathD([...r.pts.slice(0,i+1),[P.x,P.y]]));
-  if(state.follow&&!tw){const rc=viewRect();setCam(lerp(cam.tx,rc.width/2-P.x*cam.k,.14),lerp(cam.ty,rc.height*.6-P.y*cam.k,.14),cam.k)}
+  if(state.follow&&!tw){const rc=viewRect(),look=70,rad=P.ang*Math.PI/180,fx=P.x+Math.cos(rad)*look,fy=P.y+Math.sin(rad)*look;setCam(lerp(cam.tx,rc.width/2-fx*cam.k,.18),lerp(cam.ty,rc.height*.64-fy*cam.k,.18),cam.k)}
   const mi=Math.max(0,r.man.findIndex(m=>m.s>R.s+4)),nm=r.man[mi],dist=Math.max(0,(nm.s-R.s)/PX*TORT);
   if(mi>0&&nm.dir!=='end'){if(dist<.4&&!R.ann.has(mi+'a')){R.ann.add(mi+'a');speakMan(nm,dist,true)}
     if(dist<.06&&!R.ann.has(mi+'b')){R.ann.add(mi+'b');sfx.turn();speakMan(nm,dist,false)}}
@@ -1584,7 +1584,7 @@ document.addEventListener('click',e=>{
   const ch=T.closest('[data-chip]');if(ch){botSend(ch.dataset.chip);return}
   const sw=T.closest('#swVoice');if(sw){state.voice=!state.voice;store.set('voice',state.voice);if(!state.voice)try{speechSynthesis.cancel()}catch(x){}renderVoiceUI();sfx.tap();return}
   const sx=T.closest('#swSfx');if(sx){state.sfx=!state.sfx;store.set('sfx',state.sfx);renderVoiceUI();if(state.sfx)sfx.ok();return}
-  if(T.closest('#testVoice')){sfx.turn();Voice.say(state.lang==='th'?'อีก 200 เมตร เลี้ยวซ้ายใกล้สวนลุมพินี':'In 200 metres, turn left near Lumphini Park.',true);return}
+  if(T.closest('#testVoice')){sfx.turn();Voice.say(state.lang==='th'?'อีก 200 เมตร เล��้ยวซ้ายใกล้สวนลุมพินี':'In 200 metres, turn left near Lumphini Park.',true);return}
   if(T.closest('#swap')){const a=state.A;state.A=state.B;state.B=a;sfx.tap();replan(true);return}
   if(T.closest('#botBtn')){botOpen();return}
   if(T.closest('#botClose')||T.closest('#botScrim')){botClose();return}
