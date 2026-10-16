@@ -45,7 +45,6 @@ The main experience is available from the HTML app at `public/riderouter_v11.htm
 
 - Joe is the in-app cycling copilot.
 - Joe can answer built-in ride questions such as distance remaining, ETA, speed, and next turn.
-- Joe can answer weather questions such as “What is the weather?”, “Will it rain?”, and “What is the forecast?” when current location weather data is available.
 - Eyes-free mode is designed for short voice interactions while riding.
 - Voice can use ElevenLabs through the server-side `/api/voice` proxy.
 - Browser speech synthesis remains available as a fallback when ElevenLabs audio is unavailable.
