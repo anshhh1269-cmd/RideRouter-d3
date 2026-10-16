@@ -1053,7 +1053,7 @@ let lastSaid='',mutedUntil=0,rec=null,wantListen=false,armed=false,armT,dimOn=fa
 const wl=()=>{try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>window.__wl=l).catch(()=>{})}catch(e){}};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&PHONE&&ride)wl()});
 function silentWav(){const n=8000,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);new Uint8Array(b,44).fill(128);return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
-function askRide(q){q=q||'';const R=ride;if(!R)return;const r=R.r,th=state.lang==='th',left=Math.max(0,(r.len-R.s)/PX),mins=Math.max(1,Math.round(r.mins*(1-R.s/r.len))),nx=r.man.find(m=>m.s>R.s+8),say=t=>Voice.say(t,true),dm=nx?Math.max(10,Math.round((nx.s-R.s)/PX*1000/10)*10):0;
+function askRide(q){q=q||'';const th=state.lang==='th',say=t=>Voice.say(t,true);if(/weather|rain|forecast|prediction|ฝน|อากาศ|พยากรณ์/i.test(q)){const w=currentWeather;return say(w?(th?`${w.label} อุณหภูมิ ${w.temp} องศา โอกาสฝน ${w.prob} เปอร์เซ็นต์`:`${w.label}. It is ${w.temp} degrees, with a ${w.prob}% chance of rain.`):(th?'ยังไม่มีข้อมูลอากาศปัจจุบัน':'Weather is not available yet. Start the ride and allow location access.'))}const R=ride;if(!R)return say(th?'เริ่มการเดินทางก่อนแล้วแตะเพื่อถามโจ':'Start a ride first, then tap to ask Joe.');const r=R.r,left=Math.max(0,(r.len-R.s)/PX),mins=Math.max(1,Math.round(r.mins*(1-R.s/r.len))),nx=r.man.find(m=>m.s>R.s+8),say=t=>Voice.say(t,true),dm=nx?Math.max(10,Math.round((nx.s-R.s)/PX*1000/10)*10):0;
   if(/repeat|again|ซ้ำ/i.test(q)&&lastSaid)return say(lastSaid);
   if(/\beta\b|how long|minutes|กี่นาท��|นาที/i.test(q))return say(th?`อีกประมาณ ${mins} นาที`:`About ${mins} minutes to go.`);
   if(/how far|distance|left|remaining|ไกล/i.test(q))return say(th?`เหลืออีก ${left.toFixed(1)} กิโลเมตร`:`${left.toFixed(1)} kilometres left.`);
@@ -1064,10 +1064,10 @@ function askRide(q){q=q||'';const R=ride;if(!R)return;const r=R.r,th=state.lang=
 function listen(on){wantListen=on;if(!on){try{rec&&rec.stop()}catch(e){}rec=null;return}
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast('Voice commands need Chrome on Android or Safari 14.5+. Use your headphone button instead.','info');return}
   if(rec)return;rec=new SR();rec.continuous=true;rec.interimResults=false;rec.lang=state.lang==='th'?'th-TH':'en-US';
-  rec.onresult=e=>{const t=e.results[e.results.length-1][0].transcript.trim();if(Date.now()<mutedUntil)return;if(armed||/\bjoe\b|next turn|how far|how long|\beta\b|repeat|speed|โจ|เลี้ยว|อีกไกล|กี่นาที/i.test(t)){armed=false;askRide(t.replace(/\bhey\b|\bjoe\b/ig,''))}};
+  rec.onresult=e=>{const t=e.results[e.results.length-1][0].transcript.trim();if(Date.now()<mutedUntil)return;if(armed||/\bjoe\b|next turn|how far|how long|\beta\b|repeat|speed|weather|rain|forecast|prediction|ฝน|อากาศ|พยากรณ์|โจ|เลี้ยว|อีกไกล|กี่นาที/i.test(t)){armed=false;askRide(t.replace(/\bhey\b|\bjoe\b/ig,''))}};
   rec.onend=()=>{rec=null;if(wantListen&&ride)setTimeout(()=>listen(true),400)};rec.onerror=ev=>{if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){wantListen=false;toast('Microphone blocked: voice commands are off','warn')}};
   try{rec.start()}catch(e){}}
-function askJoe(){if(rec){armed=true;clearTimeout(armT);armT=setTimeout(()=>armed=false,9000);Voice.say(state.lang==='th'?'ว่าไง':'Yes?',true)}else askRide('next turn')}
+function askJoe(){if(rec){armed=true;clearTimeout(armT);armT=setTimeout(()=>armed=false,9000);Voice.say(state.lang==='th'?'ถามได้เลย':'Ask me distance, ETA, next turn, or weather.',true)}else askRide('next turn')}
 function toggleDim(v){dimOn=v==null?!dimOn:v;$('#dimOv').hidden=!dimOn}
 function mediaSess(){if(!('mediaSession' in navigator))return;try{const d=state.routes[0].B.n;navigator.mediaSession.metadata=new MediaMetadata({title:'Navigation to '+d,artist:'RideRouter'});
   [['play',()=>askRide('next turn')],['pause',()=>askRide('next turn')],['nexttrack',()=>askRide('eta')],['previoustrack',()=>askRide('repeat')]].forEach(([a,f])=>{try{navigator.mediaSession.setActionHandler(a,f)}catch(e){}})}catch(e){}}
@@ -1584,7 +1584,7 @@ document.addEventListener('click',e=>{
   const ch=T.closest('[data-chip]');if(ch){botSend(ch.dataset.chip);return}
   const sw=T.closest('#swVoice');if(sw){state.voice=!state.voice;store.set('voice',state.voice);if(!state.voice)try{speechSynthesis.cancel()}catch(x){}renderVoiceUI();sfx.tap();return}
   const sx=T.closest('#swSfx');if(sx){state.sfx=!state.sfx;store.set('sfx',state.sfx);renderVoiceUI();if(state.sfx)sfx.ok();return}
-  if(T.closest('#testVoice')){sfx.turn();Voice.say(state.lang==='th'?'อีก 200 เมตร เลี้ยวซ้ายใกล้สวนลุมพินี':'In 200 metres, turn left near Lumphini Park.',true);return}
+  if(T.closest('#testVoice')){sfx.turn();Voice.say(state.lang==='th'?'อีก 200 เมตร เล��้ยวซ้ายใกล้สวนลุมพินี':'In 200 metres, turn left near Lumphini Park.',true);return}
   if(T.closest('#swap')){const a=state.A;state.A=state.B;state.B=a;sfx.tap();replan(true);return}
   if(T.closest('#botBtn')){botOpen();return}
   if(T.closest('#botClose')||T.closest('#botScrim')){botClose();return}
