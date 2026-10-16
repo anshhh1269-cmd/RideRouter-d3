@@ -313,7 +313,7 @@ button{cursor:pointer;font:inherit;color:inherit}
 <!-- Joe drawer -->
 <div id="botScrim" class="pointer-events-none fixed inset-0 z-[70] bg-black/60 opacity-0 backdrop-blur-sm transition-opacity duration-300"></div>
 <div id="phoneStart" hidden class="fixed inset-0 z-[80] grid place-items-center bg-slate-950/85 p-6 text-center"><div class="gl-card glass static w-full max-w-sm p-6" style="--c:#3dff8f"><div class="eyebrow">RideRouter live map</div><h3 id="phoneTitle" class="font-display mt-1 text-[26px] font-bold leading-tight">Your route</h3><p id="phoneMsg" class="mt-2 text-[13px] leading-snug text-slate-300"></p><button id="phoneBtn" hidden class="btn-neon mt-4 w-full" data-act="phoneGo">Start riding</button></div></div>
-<div id="phoneTools" hidden class="fixed left-3 right-3 top-[6.8rem] z-[85] flex gap-2"><div id="listenPill" class="listen-pill" role="status" aria-live="polite"><span class="listen-dot"></span><span id="listenText">Joe is listening</span></div><button data-act="ask" class="btn-neon !py-2">Ask Joe</button><button data-act="eyes" class="btn-ghost !py-2">Show map</button></div>
+<div id="phoneTools" hidden class="fixed left-3 right-3 top-[6.8rem] z-[85] flex gap-2"><div id="listenPill" class="listen-pill" role="status" aria-live="polite"><span class="listen-dot"></span><span id="listenText">Joe is listening</span></div><button data-act="ask" class="btn-neon !py-2">Ask Joe</button><button data-act="eyes" class="btn-ghost !py-2">Hands free</button></div>
   <div id="dimOv" hidden class="fixed inset-0 z-[95] flex flex-col items-center justify-center bg-black text-center" aria-label="Eyes-free navigation mode"><div class="eyes-orb" aria-hidden="true"><span></span></div><div class="mt-7 text-[15px] font-semibold tracking-wide text-slate-500">EYES-FREE NAVIGATION</div><div class="mt-2 px-10 text-[13px] leading-relaxed text-slate-600">Joe is listening continuously. Say <strong class="text-slate-500">“Hey Joe”</strong> and ask for your next turn, distance, ETA, or weather.</div><div class="mt-5 flex items-center gap-2 text-[11px] text-slate-700"><span class="listen-dot"></span><span>Screen dimmed · directions still active</span></div><button data-act="eyes" class="mt-8 rounded-full border border-slate-800 px-5 py-2.5 text-[12px] font-semibold text-slate-600">Return to map</button></div>
 <aside id="bot" class="glass fixed bottom-0 right-0 top-0 z-[71] flex w-full translate-x-full flex-col border-l border-slate-800 transition-transform duration-500 sm:w-[420px]" style="transition-timing-function:cubic-bezier(.2,.8,.2,1);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-right:env(safe-area-inset-right,0px)" aria-hidden="true">
   <div class="flex items-center gap-3 border-b border-slate-800 p-4">
@@ -1053,7 +1053,7 @@ let lastSaid='',mutedUntil=0,rec=null,wantListen=false,armed=false,armT,dimOn=fa
 const wl=()=>{try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>window.__wl=l).catch(()=>{})}catch(e){}};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&PHONE&&ride)wl()});
 function silentWav(){const n=8000,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);new Uint8Array(b,44).fill(128);return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
-function askRide(q){q=q||'';const R=ride;if(!R){if(q.trim())botSend(q.trim());else Voice.say(state.lang==='th'?'กรุณาพูดคำถาม':'Tell me what you need and I will answer.',true);return}const r=R.r,th=state.lang==='th',left=Math.max(0,(r.len-R.s)/PX),mins=Math.max(1,Math.round(r.mins*(1-R.s/r.len))),nx=r.man.find(m=>m.s>R.s+8),say=t=>Voice.say(t,true),dm=nx?Math.max(10,Math.round((nx.s-R.s)/PX*1000/10)*10):0;
+function askRide(q){q=q||'';const R=ride;if(!R){if(q.trim()){bot.speak=true;botSend(q.trim())}else Voice.say(state.lang==='th'?'กรุณาพูดคำถาม':'Tell me what you need and I will answer.',true);return}const r=R.r,th=state.lang==='th',left=Math.max(0,(r.len-R.s)/PX),mins=Math.max(1,Math.round(r.mins*(1-R.s/r.len))),nx=r.man.find(m=>m.s>R.s+8),say=t=>Voice.say(t,true),dm=nx?Math.max(10,Math.round((nx.s-R.s)/PX*1000/10)*10):0;
   if(/repeat|again|ซ้ำ/i.test(q)&&lastSaid)return say(lastSaid);
   if(/\beta\b|how long|minutes|กี่นาท��|นาที/i.test(q))return say(th?`อีกประมาณ ${mins} นาที`:`About ${mins} minutes to go.`);
   if(/how far|distance|left|remaining|ไกล/i.test(q))return say(th?`เหลืออีก ${left.toFixed(1)} กิโลเมตร`:`${left.toFixed(1)} kilometres left.`);
@@ -1196,7 +1196,7 @@ async function botSend(q){
   if(/weather|rain|sun|sunny|forecast|ฝน|อากาศ|แดด|พยากรณ์/i.test(q))await refreshWeather(true);
   const it=intent(q);if(it){if(it.a==='route'){selectRoute(it.id,{silent:true})}else if(it.a==='tab'){setTab(it.id)}else if(it.a==='start'){botClose();setTimeout(()=>chooseMode(state.active),400)}}
   const el=botAdd('bot','');el.innerHTML='<span class="dots"><i></i><i></i><i></i></span>';
-  const finish=t=>{bot.history.push({role:'bot',text:t});bot.busy=false;if(bot.speak)Voice.say(t,true)};
+  const finish=t=>{bot.history.push({role:'bot',text:t});bot.busy=false;if(bot.speak||wantListen)Voice.say(t,true)};
   let ok=false;
   try{const hist=bot.history.slice(-7,-1).map(m=>`${m.role==='user'?'Rider':'Joe'}: ${m.text}`).join('\n');
   const res=await fetch('/api/joe',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({question:q,context:botCtx()+`${it?`\nApp action already done: ${it.a} ${it.id||''}`:''}`,history:hist})});
@@ -1599,7 +1599,7 @@ document.addEventListener('click',e=>{
   if(!a){const card=T.closest('.route-card');if(card)selectRoute(card.dataset.route);return}
   const act=a.dataset.act,id=a.dataset.id;
   switch(act){
-    case 'start':chooseMode(id);break;case 'go':closeModal();startRide(id,a.dataset.mode);break;case 'retry':loadReal(true);break;case 'qr':showQR(id);break;case 'ask':askJoe();break;case 'eyes':toggleDim();break;case 'phoneGo':phoneGo();break;
+    case 'start':chooseMode(id);break;case 'go':closeModal();startRide(id,a.dataset.mode);break;case 'retry':loadReal(true);break;case 'qr':showQR(id);break;case 'ask':askJoe();break;case 'eyes':if(!wantListen){listen(true)}toggleDim(true);$('#phoneTools').hidden=false;setListenStatus(true,'Joe is listening');Voice.say(state.lang==='th'?'โหมดแฮนด์ฟรีเปิดแล้ว ถามระยะทาง เอทีเอ หรือสภาพอากาศได้เลย':'Hands-free is on. Ask me the distance, ETA, next turn, or weather.',true);break;case 'phoneGo':phoneGo();break;
     case 'pick':selectRoute(id);fitView(state.routes.find(r=>r.id===id).pts,700);break;
     case 'scene':openScene(+a.dataset.i);sfx.tap();break;
     case 'zin':zoomCenter(1.5);break;
