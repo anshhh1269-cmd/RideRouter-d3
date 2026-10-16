@@ -1,4 +1,4 @@
-# RideRouter-d3
+# RideRouter
 
 **Demo Link**: https://riderouter.vercel.app/
 
