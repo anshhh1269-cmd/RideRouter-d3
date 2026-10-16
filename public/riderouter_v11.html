@@ -1168,7 +1168,7 @@ function botCtx(){
 function intent(q){const s=q.toLowerCase();
   if(/how.*(know|sure|score)|trust|source|believe|accurate|ที่มา/.test(s))return{a:'tab',id:'info'};
   if(!ride&&/\b(start|begin|navigate)\b|let'?s go|เริ่ม/.test(s))return{a:'start'};
-  if(/safe|ปลอดภัย|danger|night/.test(s))return{a:'route',id:'safest'};
+  if(/(?:route|way|street|เส้นทาง|ถนน).*(?:safe|ปลอดภัย|danger|night)|(?:safe|ปลอดภัย|danger|night).*(?:route|way|street|เส้นทาง|ถนน)/.test(s))return{a:'route',id:'safest'};
   if(/scenic|green|shade|tree|cool|hot|ร่ม|เย็น|สวย/.test(s))return{a:'route',id:'scenic'};
   if(/fast|quick|hurry|late|เร็ว/.test(s))return{a:'route',id:'fastest'};
   if(/coin|redeem|shop|reward|เหรียญ|market/.test(s))return{a:'tab',id:'coins'};
@@ -1183,7 +1183,7 @@ function localAnswer(q,it){
   if(it&&it.id==='info')return 'Safety scores blend bike-lane separation, car speed, traffic and surface. This demo runs on simulated data, and the Safety tab shows the method and sources.';
   if(it&&it.id==='coins')return `You have ${fmt(state.coins)} coins. Lights cost 850, a lock 1,100 and the carbon helmet 4,200. Each partner shop shows how far it is from your start point.`;
   if(it&&it.id==='post')return L?`Last ride: max jitter ${L.max.toFixed(1)} m/s², smoothness ${L.smooth}/100 and ${L.holes.length} pothole alert${L.holes.length===1?'':'s'}. Confirm the route in the survey to earn 25 coins.`:'Finish a ride and I will break down the telemetry for you.';
-  return `I can compare the three routes, explain your telemetry, or find rewards near you. Try asking "which route has the most shade?" or tap a suggestion below.`;
+  return `I can answer that when the AI service is available. For now, ask about route safety, weather, directions, ETA, telemetry, bike rules, flooding, traffic, or rewards.`;
 }
 function botAdd(role,text){
   const box=$('#botMsgs'),d=document.createElement('div');d.className=`rise flex ${role==='user'?'justify-end':'justify-start'}`;
