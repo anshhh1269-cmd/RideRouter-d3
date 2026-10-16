@@ -313,8 +313,8 @@ button{cursor:pointer;font:inherit;color:inherit}
 <!-- Joe drawer -->
 <div id="botScrim" class="pointer-events-none fixed inset-0 z-[70] bg-black/60 opacity-0 backdrop-blur-sm transition-opacity duration-300"></div>
 <div id="phoneStart" hidden class="fixed inset-0 z-[80] grid place-items-center bg-slate-950/85 p-6 text-center"><div class="gl-card glass static w-full max-w-sm p-6" style="--c:#3dff8f"><div class="eyebrow">RideRouter live map</div><h3 id="phoneTitle" class="font-display mt-1 text-[26px] font-bold leading-tight">Your route</h3><p id="phoneMsg" class="mt-2 text-[13px] leading-snug text-slate-300"></p><button id="phoneBtn" hidden class="btn-neon mt-4 w-full" data-act="phoneGo">Start riding</button></div></div>
-<div id="phoneTools" hidden class="fixed left-3 top-[6.8rem] z-[85] flex gap-2"><button data-act="ask" class="btn-neon !py-2">Ask Joe</button><button data-act="eyes" class="btn-ghost !py-2">Eyes-free</button></div>
-<div id="dimOv" hidden data-act="ask" class="fixed inset-0 z-[95] flex flex-col items-center justify-center bg-black text-center"><div class="text-[15px] font-semibold text-slate-600">Eyes-free mode</div><div class="mt-1 px-8 text-[12px] leading-snug text-slate-700">Turns and voice keep going. Ask distance, ETA, weather, or anything about your ride.</div><button data-act="eyes" class="mt-10 rounded-full border border-slate-800 px-4 py-2 text-[12px] text-slate-600">Show map</button></div>
+<div id="phoneTools" hidden class="fixed left-3 top-[6.8rem] z-[85] flex gap-2"><button data-act="ask" class="btn-neon !py-2">Press to ask Joe</button><button data-act="eyes" class="btn-ghost !py-2">Eyes-free</button></div>
+<div id="dimOv" hidden data-act="ask" class="fixed inset-0 z-[95] flex flex-col items-center justify-center bg-black text-center"><div class="text-[15px] font-semibold text-slate-600">Eyes-free mode</div><div class="mt-1 px-8 text-[12px] leading-snug text-slate-700">Joe stays quiet until you press Ask Joe or the screen. Then ask distance, ETA, weather, or anything about your ride.</div><button data-act="eyes" class="mt-10 rounded-full border border-slate-800 px-4 py-2 text-[12px] text-slate-600">Show map</button></div>
 <aside id="bot" class="glass fixed bottom-0 right-0 top-0 z-[71] flex w-full translate-x-full flex-col border-l border-slate-800 transition-transform duration-500 sm:w-[420px]" style="transition-timing-function:cubic-bezier(.2,.8,.2,1);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-right:env(safe-area-inset-right,0px)" aria-hidden="true">
   <div class="flex items-center gap-3 border-b border-slate-800 p-4">
     <div id="botAvatar" class="orb grid h-11 w-11 place-items-center rounded-xl border border-emerald-400/50 bg-emerald-400/10 text-emerald-300"></div>
@@ -462,7 +462,7 @@ const RDEF={
 const FIRSTRUN=store.get('coins',null)===null;if(FIRSTRUN)store.set('coins',400);
 const state={A:'benj',B:'ari',pin:null,routes:[],active:'fastest',tab:'map',
   coins:store.get('coins',400),streak:store.get('streak',4),lastRide:null,mult:store.get('mult',20),follow:false,
-  voice:store.get('voice',true),sfx:store.get('sfx',true),lang:store.get('lang','en'),compact:false};
+  voice:false,sfx:store.get('sfx',true),lang:store.get('lang','en'),compact:false};
 const EXTRA={};const endpoint=id=>id==='pin'?state.pin:(poi(id)||EXTRA[id]);
 
 const chaikin=(pts,n=2)=>{for(let k=0;k<n;k++){const o=[pts[0]];for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];o.push([a[0]*.75+b[0]*.25,a[1]*.75+b[1]*.25],[a[0]*.25+b[0]*.75,a[1]*.25+b[1]*.75])}o.push(pts[pts.length-1]);pts=o}return pts};
@@ -1064,7 +1064,7 @@ async function askRide(q){q=q||'';const th=state.lang==='th',say=t=>Voice.say(t,
 function listen(on){wantListen=on;if(!on){try{rec&&rec.stop()}catch(e){}rec=null;return}
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast('Voice commands need Chrome on Android or Safari 14.5+. Use your headphone button instead.','info');return}
   if(rec)return;rec=new SR();rec.continuous=true;rec.interimResults=false;rec.lang=state.lang==='th'?'th-TH':'en-US';
-  rec.onresult=e=>{const t=e.results[e.results.length-1][0].transcript.trim();if(Date.now()<mutedUntil)return;if(armed||/\bjoe\b|next turn|how far|how long|\beta\b|repeat|speed|โจ|เลี้ยว|อีกไกล|กี่นาที/i.test(t)){armed=false;askRide(t.replace(/\bhey\b|\bjoe\b/ig,''))}};
+  rec.onresult=e=>{const t=e.results[e.results.length-1][0].transcript.trim();if(Date.now()<mutedUntil)return;if(armed||/\bjoe\b|next turn|how far|how long|\beta\b|repeat|speed|weather|rain|forecast|ฝน|อากาศ|พยากรณ์|โจ|เลี้ยว|อีกไกล|กี่นาที/i.test(t)){armed=false;askRide(t.replace(/\bhey\b|\bjoe\b/ig,''))}};
   rec.onend=()=>{rec=null;if(wantListen)setTimeout(()=>listen(true),250)};rec.onerror=ev=>{if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){wantListen=false;toast('Microphone blocked: allow access once','warn')}else if(wantListen){rec=null;setTimeout(()=>listen(true),500)}};
   try{rec.start()}catch(e){}}
 function askJoe(){if(rec){armed=true;clearTimeout(armT);armT=setTimeout(()=>armed=false,9000);Voice.say(state.lang==='th'?'ว่าไง':'Yes?',true)}else askRide('next turn')}
