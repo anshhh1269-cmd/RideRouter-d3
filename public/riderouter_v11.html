@@ -1053,7 +1053,7 @@ let lastSaid='',mutedUntil=0,rec=null,wantListen=false,armed=false,armT,dimOn=fa
 const wl=()=>{try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>window.__wl=l).catch(()=>{})}catch(e){}};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&PHONE&&ride)wl()});
 function silentWav(){const n=8000,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);new Uint8Array(b,44).fill(128);return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
-function askRide(q){q=q||'';const R=ride;if(!R)return;const r=R.r,th=state.lang==='th',left=Math.max(0,(r.len-R.s)/PX),mins=Math.max(1,Math.round(r.mins*(1-R.s/r.len))),nx=r.man.find(m=>m.s>R.s+8),say=t=>Voice.say(t,true),dm=nx?Math.max(10,Math.round((nx.s-R.s)/PX*1000/10)*10):0;
+function askRide(q){q=q||'';const R=ride;if(!R){if(q.trim())botSend(q.trim());else Voice.say(state.lang==='th'?'กรุณาพูดคำถาม':'Tell me what you need and I will answer.',true);return}const r=R.r,th=state.lang==='th',left=Math.max(0,(r.len-R.s)/PX),mins=Math.max(1,Math.round(r.mins*(1-R.s/r.len))),nx=r.man.find(m=>m.s>R.s+8),say=t=>Voice.say(t,true),dm=nx?Math.max(10,Math.round((nx.s-R.s)/PX*1000/10)*10):0;
   if(/repeat|again|ซ้ำ/i.test(q)&&lastSaid)return say(lastSaid);
   if(/\beta\b|how long|minutes|กี่นาท��|นาที/i.test(q))return say(th?`อีกประมาณ ${mins} นาที`:`About ${mins} minutes to go.`);
   if(/how far|distance|left|remaining|ไกล/i.test(q))return say(th?`เหลืออีก ${left.toFixed(1)} กิโลเมตร`:`${left.toFixed(1)} kilometres left.`);
@@ -1066,7 +1066,7 @@ function setListenStatus(on,text){const p=$('#listenPill'),t=$('#listenText');if
   function listen(on){wantListen=on;setListenStatus(on);if(!on){try{rec&&rec.stop()}catch(e){}rec=null;return}
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast('Voice commands need Chrome on Android or Safari 14.5+. Use your headphone button instead.','info');return}
   if(rec)return;rec=new SR();rec.continuous=true;rec.interimResults=false;rec.lang=state.lang==='th'?'th-TH':'en-US';
-  rec.onresult=e=>{const t=e.results[e.results.length-1][0].transcript.trim();if(Date.now()<mutedUntil)return;if(armed||/\b(hey\s+)?joe\b|next turn|how far|how long|\beta\b|repeat|speed|weather|rain|forecast|ฝน|อากาศ|พยากรณ์|โจ|เลี้ยว|อีกไกล|กี่นาที/i.test(t)){armed=false;setListenStatus(true,'Joe heard you');askRide(t.replace(/\bhey\s+joe\b|\bjoe\b/ig,''))}};
+  rec.onresult=e=>{const t=e.results[e.results.length-1][0].transcript.trim();if(Date.now()<mutedUntil)return;const hit=t.match(/\bhey\s+joe\b|\bjoe\b/i),command=hit?t.slice((hit.index||0)+hit[0].length).trim():t;if(hit||armed||/next turn|how far|how long|\beta\b|repeat|speed|weather|rain|forecast|what is|what's|who|can you|ฝน|อากาศ|พยากรณ์|โจ|เลี้ยว|อีกไกล|กี่นาที/i.test(t)){armed=false;setListenStatus(true,command?'Joe is answering':'Joe heard you');askRide(command||'next turn')}};
   rec.onend=()=>{rec=null;if(wantListen&&ride){setListenStatus(true);setTimeout(()=>listen(true),400)}};rec.onerror=ev=>{if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){wantListen=false;setListenStatus(false,'Microphone permission needed')}else if(wantListen)setListenStatus(true)};
   try{rec.start()}catch(e){}}
 function askJoe(){if(rec){armed=true;clearTimeout(armT);armT=setTimeout(()=>armed=false,9000);Voice.say(state.lang==='th'?'ว่าไง':'Yes?',true)}else askRide('next turn')}
@@ -1587,6 +1587,7 @@ document.addEventListener('click',e=>{
   const sw=T.closest('#swVoice');if(sw){state.voice=!state.voice;store.set('voice',state.voice);if(!state.voice)try{speechSynthesis.cancel()}catch(x){}renderVoiceUI();sfx.tap();return}
   const sx=T.closest('#swSfx');if(sx){state.sfx=!state.sfx;store.set('sfx',state.sfx);renderVoiceUI();if(state.sfx)sfx.ok();return}
   if(T.closest('#testVoice')){sfx.turn();Voice.say(state.lang==='th'?'อีก 200 เมตร เล��้ยวซ้ายใกล้สวนลุมพินี':'In 200 metres, turn left near Lumphini Park.',true);return}
+  if(T.closest('[data-act="voice-toggle"]')){if(wantListen){listen(false);toast('Hey Joe listening paused','info')}else{listen(true);toast('Say “Hey Joe” now','ok')}return}
   if(T.closest('#swap')){const a=state.A;state.A=state.B;state.B=a;sfx.tap();replan(true);return}
   if(T.closest('#botBtn')){botOpen();return}
   if(T.closest('#botClose')||T.closest('#botScrim')){botClose();return}
