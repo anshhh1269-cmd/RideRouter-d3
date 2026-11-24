@@ -1279,7 +1279,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='selA
 const BIKE='https://routing.openstreetmap.de/routed-bike/route/v1/driving/',llq=(...p)=>p.map(a=>a[1].toFixed(5)+','+a[0].toFixed(5)).join(';');
 let annOK=true;
 async function osrm(p,alt){
-  const q=BIKE+llq(...p)+'?overview=full&geometries=geojson&steps=true&continue_straight=true&alternatives='+(alt?'true':'false');let j;
+  const q=BIKE+llq(...p)+'?overview=full&geometries=geojson&steps=true&alternatives='+(alt?'true':'false');let j;
   if(annOK){try{j=await jf(q+'&annotations=nodes,distance')}catch(e){if(/^400$/.test((e&&e.message)||''))annOK=false;j=await jf(q)}}else j=await jf(q);
   if(!j.routes||!j.routes.length)throw new Error('no route');return j.routes}
 function sample(r,gap=100){const P=r.geometry.coordinates.map(([lo,la])=>[la,lo]),o=[P[0]];let a=0;for(let i=1;i<P.length;i++){a+=kmBetween(P[i-1][0],P[i-1][1],P[i][0],P[i][1])*1000;if(a>=gap){o.push(P[i]);a=0}}o.push(P[P.length-1]);return o}
@@ -1442,34 +1442,12 @@ function derive(R,att,pos){const n=att.length,acc=Array.from({length:12},()=>[0,
       else if(cur){cur.pts.push(P(i));cur=null}});
     R.hot=R.hot.filter(h=>h.pts.length>1);R.hotRoads=[...new Set(R.hot.map(h=>h.name))]}}
 function hotSvg(r){return(r.hot||[]).map(h=>`<path d="${pathD(h.pts)}" class="route-line" stroke="#fb7185" data-sw="6" opacity=".95" style="filter:drop-shadow(0 0 5px #fb7185);pointer-events:none"/>`).join('')}
-function manFrom(R,rt,B){
-  const out=[],totalMeters=Number(rt.distance)||0;let routeMeters=0,lastS=0,cursor=0;
-  const fallbackS=location=>{if(!Array.isArray(location)||location.length<2)return lastS;const[x,y]=proj(location[1],location[0]);let bi=cursor,bd=Infinity;for(let i=cursor;i<R.pts.length;i++){const d=Math.hypot(R.pts[i][0]-x,R.pts[i][1]-y);if(d<bd){bd=d;bi=i}}cursor=bi;return R.cum[bi]};
-  rt.legs.forEach((leg,li)=>leg.steps.forEach(st=>{
-    const m=st.maneuver||{},mod=String(m.modifier||'').toLowerCase(),type=String(m.type||'').toLowerCase(),nm=st.name||'the path',distance=Number(st.distance),stepStart=routeMeters;
-    let s;
-    const geometryIndex=Array.isArray(st.way_points)?Number(st.way_points[0]):NaN;
-    if(totalMeters>0&&Number.isFinite(distance))s=R.len*clamp(stepStart/totalMeters,0,1);
-    else if(Number.isInteger(geometryIndex)&&geometryIndex>=cursor&&geometryIndex<R.cum.length){cursor=geometryIndex;s=R.cum[geometryIndex]}
-    else s=fallbackS(m.location);
-    s=Math.max(lastS,clamp(s,0,R.len));
-    const intermediateArrival=type==='arrive'&&li<rt.legs.length-1,intermediateDeparture=type==='depart'&&li>0;
-    if(!intermediateArrival&&!intermediateDeparture){
-      const roundabout=/roundabout|rotary/.test(type),uturn=/uturn/.test(type)||/uturn/.test(mod);
-      const dir=type==='depart'?'start':type==='arrive'?'end':uturn?'uturn':roundabout?'right':/left/.test(mod)?'left':/right/.test(mod)?'right':null;
-      if(dir){
-        const text=dir==='start'?`Start on ${nm}`:dir==='end'?`Arrive at ${B.n}`:dir==='uturn'?`Make a U-turn onto ${nm}`:roundabout?`Take the roundabout onto ${nm}`:`${/slight/.test(mod)?'Bear':'Turn'} ${dir} onto ${nm}`;
-        const event={s,dir,text,place:{n:nm,th:nm}},previous=out[out.length-1],turnDir=value=>['left','right','uturn'].includes(value),nearbyLimit=totalMeters>0?R.len*6/totalMeters:.4;
-        if(previous&&turnDir(previous.dir)&&turnDir(dir)&&Math.abs(previous.s-s)<=nearbyLimit)out[out.length-1]=event;
-        else if(!previous||dir==='start'||dir==='end'||Math.abs(previous.s-s)>nearbyLimit||previous.dir!==dir||previous.place.n!==nm)out.push(event)
-      }
-    }
-    if(Number.isFinite(distance)&&distance>0)routeMeters+=distance;
-    lastS=s;
-  }));
-  if(out.length&&out[out.length-1].dir!=='end')out.push({s:R.len,dir:'end',text:`Arrive at ${B.n}`,place:B});
-  out.sort((a,b)=>a.s-b.s);return out
-}
+function manFrom(R,rt,B){const out=[],near=ll=>{const[x,y]=proj(ll[1],ll[0]);let bi=0,bd=1e12;for(let i=0;i<R.pts.length;i++){const d=Math.hypot(R.pts[i][0]-x,R.pts[i][1]-y);if(d<bd){bd=d;bi=i}}return R.cum[bi]};
+  rt.legs.forEach((leg,li)=>leg.steps.forEach(st=>{const m=st.maneuver,mod=m.modifier||'',nm=st.name||'the path';
+    if((m.type==='arrive'&&li<rt.legs.length-1)||(m.type==='depart'&&li>0))return;
+    const dir=m.type==='depart'?'start':m.type==='arrive'?'end':/left/.test(mod)?'left':/right/.test(mod)?'right':/roundabout|rotary/.test(m.type)?'right':null;if(!dir)return;
+    out.push({s:dir==='end'?R.len:near(m.location),dir,text:dir==='start'?`Start on ${nm}`:dir==='end'?`Arrive at ${B.n}`:/roundabout|rotary/.test(m.type)?`Take the roundabout onto ${nm}`:`${/slight/.test(mod)?'Bear':'Turn'} ${dir} onto ${nm}`,place:{n:nm,th:nm}})}));
+  out.sort((a,b)=>a.s-b.s);return out}
 async function elevOf(rt){const c=rt.geometry.coordinates,n=Math.min(40,c.length),ix=Array.from({length:n},(_,i)=>Math.round(i*(c.length-1)/Math.max(n-1,1)));
   const j=await jf(`https://api.open-meteo.com/v1/elevation?latitude=${ix.map(i=>c[i][1].toFixed(4)).join(',')}&longitude=${ix.map(i=>c[i][0].toFixed(4)).join(',')}`);
   return j.elevation.map((e,i)=>({t:i/Math.max(n-1,1),e:+Math.max(0,e).toFixed(1)}))}
