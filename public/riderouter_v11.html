@@ -950,7 +950,7 @@ function renderPost(anim){
 /* ============================================================
    H) COINS + SPONSORED MARKETPLACE
    ============================================================ */
-const PICKUP_SHOP={id:'pickup_shop',n:'The 2nd Bike',th:'The 2nd Bike',lat:13.70596,lng:100.52901,address:'The Place 9, Chan 18/2 Alley, Bangkok',xy:proj(13.70596,100.52901),t:'shop',mapUrl:'https://www.google.com/maps/search/?api=1&query=13.70596,100.52901'};
+const PICKUP_SHOP={id:'pickup_shop',n:'The 2nd Bike',th:'The 2nd Bike',lat:13.70596,lng:100.52901,address:'The Place 9, Chan 18/2 Alley, Bangkok',xy:proj(13.70596,100.52901),t:'shop'};
 const PRODUCTS=[
  {id:'lights',cat:'lights',name:'Premium LED Bike Lights',price:850,desc:'USB-C rechargeable front and rear set. 600 lumens, six modes and rain-proof for monsoon rides.',specs:['600 lm','IPX6','USB-C'],vendor:'The 2nd Bike',ll:[13.70596,100.52901],art:'lights'},
  {id:'helmet',cat:'safety',name:'Carbon Fiber Helmet',price:4200,desc:'Ultralight 245 g shell with 21 vents for Bangkok heat, rear dial fit and a magnetic visor.',specs:['245 g','21 vents','Visor'],vendor:'The 2nd Bike',ll:[13.70596,100.52901],art:'helmet'},
@@ -998,7 +998,7 @@ function renderCoins(anim){
 function openRedeem(id){
   const p=PRODUCTS.find(x=>x.id===id);if(!p)return;const short=p.price-state.coins;
   openModal(`<div class="border-b border-slate-800 p-4"><div class="eyebrow">Pickup confirmation</div><h3 class="font-display mt-1 text-[24px] font-bold leading-tight">${esc(p.name)}</h3><p class="mt-1 text-[13px] text-slate-400">This redemption is for <b class="text-slate-100">in-person pickup</b> at ${PICKUP_SHOP.n}, ${PICKUP_SHOP.address}. We will not ship it to you.</p></div>
-   <div class="flex flex-col gap-3 p-4"><div class="rounded-xl border border-emerald-400/25 bg-emerald-400/[.07] p-3 text-[12px] leading-relaxed text-slate-300"><b class="text-emerald-200">Real pickup location</b><br>${PICKUP_SHOP.n} · ${PICKUP_SHOP.address}<br><a class="mt-1 inline-block font-semibold text-emerald-300 underline" href="${PICKUP_SHOP.mapUrl}" target="_blank" rel="noreferrer">View shop on map</a><p class="mt-2 text-amber-200">This is a demo product listing. Live stock is not connected—please call the shop to confirm availability before travelling.</p></div>
+   <div class="flex flex-col gap-3 p-4"><div class="rounded-xl border border-emerald-400/25 bg-emerald-400/[.07] p-3 text-[12px] leading-relaxed text-slate-300"><b class="text-emerald-200">Real pickup location</b><br>${PICKUP_SHOP.n} · ${PICKUP_SHOP.address}<br><button type="button" class="mt-1 inline-block font-semibold text-emerald-300 underline" data-act="shop-map">View shop in RideRouter</button><p class="mt-2 text-amber-200">This is a demo product listing. Live stock is not connected—please call the shop to confirm availability before travelling.</p></div>
    <div class="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/60 p-3 text-[13px]"><span>${fmt(p.price)} coins</span><span class="${short>0?'text-rose-300':'text-emerald-300'}">${short>0?`${fmt(short)} more coins needed`:`Balance after: ${fmt(state.coins-p.price)}`}</span></div>
    ${short>0?`<p class="text-[12px] text-rose-200">Ride to earn more coins, then return to redeem this item.</p>`:`<p class="text-[12px] text-slate-400">Confirm pickup, then choose whether to get a cycling route to the shop now or save it for later.</p>`}
    <div class="grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Back</button>${short>0?`<button class="btn-neon" data-act="goMap">Earn coins</button>`:`<button class="btn-neon" data-act="pickup-confirm" data-id="${p.id}">Yes</button>`}</div></div>`);
@@ -1023,7 +1023,12 @@ async function pickupNow(id){
   EXTRA.pickup_start=from;EXTRA.pickup_shop=to;state.A=from.id;state.B=to.id;state.active='fastest';closeModal();setTab('map');populateSelects();replan(true);toast(`Finding bike routes to ${PICKUP_SHOP.n}. Confirm shop stock before heading out.`,'ok');
  }catch(error){if(button){button.disabled=false;button.innerHTML=`${ic('bike','h-4 w-4')}Pick up now`};toast(error.code===1?'Allow location access to route to the shop, or choose Later.':'Could not get your location. Try again or choose Later.','warn')}
 }
-
+function viewShopInRideRouter(){
+ const shop={...PICKUP_SHOP,xy:proj(PICKUP_SHOP.lat,PICKUP_SHOP.lng)},hasStart=!!endpoint(state.A);EXTRA.pickup_shop=shop;state.B=shop.id;state.active='fastest';closeModal();setTab('map');populateSelects();replan(true);
+ if(!navigator.geolocation){if(!hasStart)toast(`${PICKUP_SHOP.n} is set as your destination. Add a start location to see routes.`,'info');return}
+ if(!hasStart)toast(`${PICKUP_SHOP.n} is set as your destination. Getting your current location…`,'info');
+ navigator.geolocation.getCurrentPosition(pos=>{const {latitude,longitude}=pos.coords,from={id:'shop_view_start',n:'Your current location',th:'ตำแหน่งของคุณ',lat:latitude,lng:longitude,xy:proj(latitude,longitude),t:'pin'};EXTRA.shop_view_start=from;state.A=from.id;populateSelects();replan(true)},()=>{if(!hasStart)toast(`${PICKUP_SHOP.n} is set as your destination. Add a start location to see cycling routes.`,'info')},{enableHighAccuracy:true,timeout:8000,maximumAge:30000});
+}
 
 /* ============================================================
    I) RIDE ENGINE
@@ -1606,7 +1611,7 @@ document.addEventListener('click',e=>{
     case 'voice-toggle':state.voice=!state.voice;store.set('voice',state.voice);renderVoiceUI();sfx.tap();break;
     case 'bot':botOpen();break;
     case 'redeem':sfx.tap();openRedeem(id);break;
-    case 'pickup-confirm':showPickupTiming(id);break;case 'pickup-now':pickupNow(id);break;case 'pickup-later':pickupLater(id);break;
+    case 'pickup-confirm':showPickupTiming(id);break;case 'pickup-now':pickupNow(id);break;case 'pickup-later':pickupLater(id);break;case 'shop-map':viewShopInRideRouter();break;
     case 'filter':coinFilter=id;sfx.tap();renderCoins(false);break;
     case 'closeModal':closeModal();break;
     case 'goMap':closeModal();setTab('map');break;
