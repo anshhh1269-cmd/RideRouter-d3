@@ -778,41 +778,41 @@ function gallery(){
    <div class="aspect-[4/3] overflow-hidden">${g.src?`<img src="${g.src}" alt="${g.t}" class="h-full w-full object-cover">`:scene(g.k)}</div>
    <figcaption class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/55 to-transparent p-2 pt-6"><div class="text-[11.5px] font-bold leading-tight text-white">${g.t}</div><div class="mt-0.5 flex items-center gap-1 text-[10px] font-semibold text-emerald-300">${ic('check','h-3 w-3')}Illustrative preview · demo</div></figcaption></figure>`).join('')}</div></div>`;
 }
-const LCOL=v=>v===2?'#34d399':v===1?'#fbbf24':'#fb7185';
+const LCOL=v=>v===3?'#64748b':v===2?'#34d399':v===1?'#fbbf24':'#fb7185';
 function laneMatrix(r){
-  const rows=[['bike','Bike lane'],['speed','Car speed'],['traffic','Road class']];
-  return `<div class="grid gap-1.5" role="img" aria-label="Bike lane, car speed and traffic by route segment">${rows.map(([k,l])=>`<div class="flex items-center gap-2"><span class="w-14 shrink-0 text-[10px] font-semibold text-slate-400">${l}</span><div class="grid flex-1 grid-cols-12 gap-[3px]">${r.lanes[k].map((v,i)=>`<i class="block h-3.5 rounded-[3px]" style="background:${LCOL(v)};opacity:${v===0?.5:1};animation:rise .5s both;animation-delay:${i*28}ms"></i>`).join('')}</div></div>`).join('')}
-  <div class="mt-0.5 flex items-center justify-end gap-3 text-[10px] text-slate-400"><span class="flex items-center gap-1"><i class="h-2 w-2 rounded-sm" style="background:#34d399"></i>Best</span><span class="flex items-center gap-1"><i class="h-2 w-2 rounded-sm" style="background:#fbbf24"></i>Okay</span><span class="flex items-center gap-1"><i class="h-2 w-2 rounded-sm" style="background:#fb7185;opacity:.6"></i>Weak</span></div></div>`;
+  const rows=[['bike','Bike facility'],['speed','Posted speed'],['traffic','Road size']];
+  return `<div class="grid gap-1.5" role="img" aria-label="Mapped bike facility, posted speed, and road size by route segment">${rows.map(([k,l])=>`<div class="flex items-center gap-2"><span class="w-14 shrink-0 text-[10px] font-semibold text-slate-400">${l}</span><div class="grid flex-1 grid-cols-12 gap-[3px]">${r.lanes[k].map((v,i)=>`<i class="block h-3.5 rounded-[3px]" style="background:${LCOL(v)};opacity:${v===0?.5:1};animation:rise .5s both;animation-delay:${i*28}ms"></i>`).join('')}</div></div>`).join('')}
+  <div class="mt-0.5 flex items-center justify-end gap-3 text-[10px] text-slate-400"><span class="flex items-center gap-1"><i class="h-2 w-2 rounded-sm" style="background:#34d399"></i>Best</span><span class="flex items-center gap-1"><i class="h-2 w-2 rounded-sm" style="background:#fbbf24"></i>Okay</span><span class="flex items-center gap-1"><i class="h-2 w-2 rounded-sm" style="background:#fb7185;opacity:.6"></i>Weak</span><span class="flex items-center gap-1"><i class="h-2 w-2 rounded-sm" style="background:#64748b"></i>Unknown</span></div></div>`;
 }
 const safeBadge=(icon,text)=>`<div class="flex items-center gap-2.5 rounded-lg border border-amber-400/30 bg-amber-400/[.07] px-2.5 py-2 transition hover:border-amber-300/70 hover:bg-amber-400/[.13]"><span class="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-amber-400/20 text-amber-300">${ic(icon,'h-4 w-4')}</span><span class="text-[12.5px] font-bold text-amber-100">${text}</span></div>`;
 function ring(score,col){const R=22,C=2*Math.PI*R;return `<svg viewBox="0 0 56 56" class="h-14 w-14 shrink-0" role="img" aria-label="Safety score ${score} of 100"><circle cx="28" cy="28" r="${R}" fill="none" stroke="#1e293b" stroke-width="5"/><circle cx="28" cy="28" r="${R}" fill="none" stroke="${col}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(C*score/100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 28 28)" style="filter:drop-shadow(0 0 4px ${col})"/><text x="28" y="33" text-anchor="middle" font-size="15" font-weight="700" fill="#fff" font-family="Saira Condensed,sans-serif">${score}</text></svg>`}
-function pickRoute(){return state.routes.filter(r=>!r.pending&&!r.noOsm&&r.safety>0).sort((a,b)=>(b.safety*.5+(b.shade||0)*.35-b.delta*1.6)-(a.safety*.5+(a.shade||0)*.35-a.delta*1.6))[0]}
+function pickRoute(){const score=r=>r.safety*.5+(r.greenwayPct??r.shade??0)*.35-r.delta*1.6;return state.routes.filter(r=>!r.pending&&!r.noOsm&&r.safety>0).sort((a,b)=>score(b)-score(a))[0]}
 function routeCard(r,pick){if(r.pending)return pendingCard(r);
   const c=r.hex;let extra='';
-  if(r.id==='scenic')extra=r.real?`<p class="text-[12.5px] leading-snug text-slate-300">${r.park?'Routes through '+esc(r.park.n)+'.':'No mapped park on this corridor, so this is the calmest alternative the router found.'} Shade is not measured, so we do not quote a percentage.</p>`:gallery();
-  else if(r.id==='safest'&&r.noOsm)extra=`<p class="text-[12.5px] leading-snug text-slate-300"><b class="text-amber-300">Not verified safe.</bRoad data did not load, so this is only a different path, not a checked safe one. Do not rely on it until the score appears.${r.osmErr?' <span class="text-slate-500">('+esc(r.osmErr)+')</span>':''} <button data-act="retry" class="font-bold text-emerald-300 underline">Retry</button></p>`;else if(r.id==='safest'||r.id==='balanced')extra=`<div class="flex flex-col gap-2"><div class="flex items-center gap-3">${ring(r.safety,r.safety<45?'#fb7185':r.safety<65?'#fbbf24':'#34d399')}<div class="min-w-0"><div class="eyebrow">Rider safety score</div><div class="text-[12px] text-slate-300">${r.lanePct}% of segments have a marked bike lane</div></div></div>
+  if(r.id==='scenic')extra=r.real?(r.noOsm?`<p class="text-[12.5px] leading-snug text-amber-100"><b>Scenic tag score unavailable.</b> The bicycle router returned real route geometry, but OSM road tags could not be checked. No path, surface or shade claims are verified.${r.osmErr?' '+esc(r.osmErr):''}</p>`:`<p class="text-[12.5px] leading-snug text-slate-300">Chosen from real bicycle-router candidates using mapped path/cycleway coverage, road stress and surface tags. ${r.greenwayPct||0}% of sampled segments map to a path or cycleway.${r.park?' It also passes the mapped '+esc(r.park.n)+'.':''} Tree shade/canopy is not reliably mapped, so we do not claim a shade percentage.</p>`):gallery();
+  else if((r.id==='safest'||r.id==='balanced')&&r.noOsm)extra=`<p class="text-[12.5px] leading-snug text-slate-300"><b class="text-amber-300">Not verified safe.</b> OSM road tags could not be loaded, so this is an unverified bike-router alternative—not a checked safe route. Retry when the road-data service is available.${r.osmErr?' <span class="text-slate-500">('+esc(r.osmErr)+')</span>':''} <button data-act="retry" class="font-bold text-emerald-300 underline">Retry</button></p>`;else if(r.id==='safest'||r.id==='balanced')extra=`<div class="flex flex-col gap-2"><div class="flex items-center gap-3">${ring(r.safety,r.safety<45?'#fb7185':r.safety<65?'#fbbf24':'#34d399')}<div class="min-w-0"><div class="eyebrow">Rider safety score</div><div class="text-[12px] text-slate-300">${r.lanePct}% of sampled segments have a mapped separated facility</div></div></div>
     ${safeBadges(r)}${laneMatrix(r)}</div>`;
   else extra=`<div class="flex flex-wrap gap-2">${Badge(ic('route','h-3 w-3')+'Direct','sky')}${r.flyovers==null?'':Badge(ic('mountain','h-3 w-3')+r.flyovers+' flyover'+(r.flyovers===1?'':'s'),'secondary')}${r.shade==null?'':Badge(ic('sun','h-3 w-3')+(100-r.shade)+'% open sun','warn')}</div><p class="mt-2.5 text-[12px] leading-snug text-slate-400">The shortest rideable path from the bike router. No detours for shade or safety.</p>`;
   const stat=(l,v,u)=>`<div class="min-w-0"><div class="eyebrow">${l}</div><div class="num mt-0.5 text-[38px] font-bold leading-none text-white">${v}<span class="ml-1 text-[15px] font-semibold" style="color:${c}">${u}</span></div></div>`;
   return `<article class="route-card gl-card snap-center w-[88%] shrink-0 rounded-xl border border-slate-800 sm:w-[23rem] lg:w-full ${r.id===state.active?'is-active':''}" style="--c:${c}" data-route="${r.id}" tabindex="0" aria-label="${r.name} route">
    <div class="flex items-center justify-between gap-2 p-4 pb-0">
      <span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-bold tracking-wide" style="color:${c};border-color:${c}66;background:${c}14">${ic(r.icon,'h-3.5 w-3.5')}${r.name}</span>
-     <span class="flex gap-1.5">${Badge(r.real?'OpenStreetMap':'Demo geometry',r.real?'secondary':'warn')}${pick&&pick.id===r.id?Badge(ic('spark','h-3 w-3')+'Joe pick'):''}</span></div>
+     <span class="flex gap-1.5">${Badge(r.real?(r.noOsm?'OSM tags unavailable':'OpenStreetMap'):'Demo geometry',r.real&&!r.noOsm?'secondary':'warn')}${pick&&pick.id===r.id?Badge(ic('spark','h-3 w-3')+'Joe pick'):''}</span></div>
    <div class="grid grid-cols-[1.1fr_1.2fr_.8fr] gap-3 px-4 pt-3">${stat('Distance',r.km.toFixed(1),'km')}${stat('Est. time',r.mins,'mins')}<div class="min-w-0"><div class="eyebrow">Gain</div><div class="num mt-0.5 text-[38px] font-bold leading-none text-white">${r.gain==null?'–':'+'+r.gain}<span class="ml-0.5 text-[15px] font-semibold text-slate-400">m</span></div></div></div>
    <div class="px-4 pt-2"><div class="eyebrow mb-0.5 flex items-center gap-1.5">${ic('mountain','h-3 w-3')}Elevation trend</div>${elevSVG(r)}</div>
    <div class="card-extra px-4 pb-1 pt-2">${extra}${r.id==='safest'||r.id==='balanced'?roadsPanel(r):''}<button data-tab="info" class="mt-2.5 text-[11.5px] font-bold text-emerald-300 underline underline-offset-2">How is this scored?</button></div>
    <div class="flex items-center gap-2 p-4"><button class="btn-neon !py-2.5" data-act="start" data-id="${r.id}">${ic('bike','h-4 w-4')}Start ride</button><button class="btn-ghost shrink-0 !py-2.5" data-act="pick" data-id="${r.id}" aria-label="Show ${r.name} on map">${ic('map','h-4 w-4')}</button></div>
   </article>`;
 }
-function pendingCard(r){const c=r.hex;return `<article class="gl-card static w-[88%] shrink-0 rounded-xl border border-slate-800 sm:w-[23rem] lg:w-full" style="--c:${c}"><div class="p-4"><span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-bold tracking-wide" style="color:${c};border-color:${c}66;background:${c}14">${ic(r.icon,'h-3.5 w-3.5')}${r.name}</span><h3 class="font-display mt-3 text-[24px] font-semibold leading-tight">Scoring every road</h3><p class="mt-1.5 text-[12.5px] leading-snug text-slate-400"><span class="dots"><i></i><i></i><i></i></span<span id="roadProg">Reading OpenStreetMap roads: class, lanes, speed, flyovers and bike lanes.</span></p></div></article>`}
-function emptyCard(){const f=state.fail,l=state.loading;return `<article class="gl-card static w-[88%] shrink-0 rounded-xl border border-slate-800 p-5 sm:w-[23rem] lg:w-full"><div class="eyebrow">${l?'Planning':f?'Problem':'Get started'}</div><h3 class="font-display mt-1 text-[24px] font-semibold leading-tight">${l?esc(l):f?'Routes did not load':'Where are you riding?'}</h3><p class="mt-1.5 text-[12.5px] leading-snug text-slate-400">${l?'<span class="dots"><i></i><i></i><i></i></spanReal roads only, no placeholder lines.':f?esc(f)+' <button data-act="retry" class="font-bold text-emerald-300 underline">Retry</button>':'Search a start and a destination above, or tap the map to drop a destination pin. Joe compares three real routes and scores every road on them.'}</p></article>`}
+function pendingCard(r){const c=r.hex;return `<article class="gl-card static w-[88%] shrink-0 rounded-xl border border-slate-800 sm:w-[23rem] lg:w-full" style="--c:${c}"><div class="p-4"><span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-bold tracking-wide" style="color:${c};border-color:${c}66;background:${c}14">${ic(r.icon,'h-3.5 w-3.5')}${r.name}</span><h3 class="font-display mt-3 text-[24px] font-semibold leading-tight">Scoring every road</h3><p class="mt-1.5 text-[12.5px] leading-snug text-slate-400"><span class="dots"><i></i><i></i><i></i></span<span id="roadProg">Reading OSM bicycle access, cycleway, speed, surface, smoothness and bridge tags.</span></p></div></article>`}
+function emptyCard(){const f=state.fail,l=state.loading;return `<article class="gl-card static w-[88%] shrink-0 rounded-xl border border-slate-800 p-5 sm:w-[23rem] lg:w-full"><div class="eyebrow">${l?'Planning':f?'Problem':'Get started'}</div><h3 class="font-display mt-1 text-[24px] font-semibold leading-tight">${l?esc(l):f?'Routes did not load':'Where are you riding?'}</h3><p class="mt-1.5 text-[12.5px] leading-snug text-slate-400">${l?'<span class="dots"><i></i><i></i><i></i></spanReal roads only, no placeholder lines.':f?esc(f)+' <button data-act="retry" class="font-bold text-emerald-300 underline">Retry</button>':'Search a start and destination above, or tap the map to drop a pin. RideRouter compares real bicycle-router options and scores OSM-tagged segments; unmatched sections stay unverified.'}</p></article>`}
 const LAB={fastest:'Fastest',scenic:'Scenic',safest:'Safest',balanced:'Balanced'};
 function cmpStrip(){const pick=pickRoute();return state.routes.map(r=>{const un=r.noOsm,sc=r.pending?'scoring…':un?'unverified':r.safety?'Safety '+r.safety:'no score',col=un||r.pending||!r.safety?'#94a3b8':r.safety<45?'#fb7185':r.safety<65?'#fbbf24':'#34d399',tag=r.pending?'div':'button',inner=`<span class="cmp-n">${un?'Unverified':LAB[r.id]||esc(r.name)}</span><span class="cmp-m">${r.pending?'…':r.mins+'<small>min</small· '+r.km.toFixed(1)+'<small>km</small>'}</span><span class="cmp-s" style="color:${col}">${sc}</span>${pick&&pick.id===r.id?'<i>Joe pick</i>':''}`;
   return `<${tag} ${r.pending?'':`data-act="pick" data-id="${r.id}"`} class="cmp-it ${state.active===r.id?'on':''}" style="--c:${r.hex}">${inner}</${tag}>`}).join('')}
 function renderCards(){const cm=$('#cmp');if(cm)cm.innerHTML=state.routes.length?cmpStrip():'';if(!state.routes.length){$('#cards').innerHTML=emptyCard();return}const pick=pickRoute();$('#cards').innerHTML=state.routes.map(r=>routeCard(r,pick)).join('')}
 function insightFor(r){
   const f=state.routes[0],d=r.mins-f.mins;
-  if(r.id==='balanced')return `Balanced scores ${r.safety}/100 in ${r.mins} min (${r.delta>=0?'+':''}${r.delta} vs Fastest). It dodges the worst big roads without the full detour of Safest.`;if(r.real&&r.noOsm&&r.id==='safest')return 'Road data did not load, so there is no safety score or speed limit yet. Tap Retry.';if(r.real){const dm=Math.max(d,0);return r.id==='fastest'?`Fastest Direct is ${r.mins} mins on the bike router's shortest path${r.flyovers?`, crossing ${r.flyovers} bridge${r.flyovers===1?'':'s'} or flyover${r.flyovers===1?'':'s'}`:''}.`:r.id==='scenic'?`Scenic Greenway ${r.park?'goes via '+r.park.n:'takes the calmest alternative found'} and adds ${dm} mins over the direct line.`:`Safest Streets scores ${r.safety}/100 from OpenStreetMap tags: ${r.majorPct}% is on major roads with no protected lane and ${r.slowPct}% is 40 km/h or less. It is ${dm} mins slower than Fastest.`}
+  if(r.id==='balanced')return `Balanced scores ${r.safety}/100 in ${r.mins} min (${r.delta>=0?'+':''}${r.delta} vs Fastest). It balances OSM road-tag risk and travel time.`;if(r.real&&r.noOsm)return 'OSM road tags were unavailable. The bicycle-router geometry loaded, but safety and scenic scoring are unverified. Tap Retry.';if(r.real){const dm=Math.max(d,0);return r.id==='fastest'?`Fastest Direct is ${r.mins} mins on the bike router's shortest path${r.flyovers?`, crossing ${r.flyovers} bridge${r.flyovers===1?'':'s'} or flyover${r.flyovers===1?'':'s'}`:''}.`:r.id==='scenic'?`Scenic Greenway maps ${r.greenwayPct||0}% of sampled segments as paths/cycleways${r.park?' and passes '+r.park.n:''}. Shade is not verified. It adds ${dm} mins versus Fastest.`:`Safest Streets scores ${r.safety}/100 from OpenStreetMap tags: ${r.majorPct}% is on major roads with no protected lane and ${r.slowPct}% is 40 km/h or less. It is ${dm} mins slower than Fastest.`}
   if(r.id==='fastest')return `Fastest Direct is ${r.mins} mins but crosses ${r.flyovers} flyover${r.flyovers===1?'':'s'} and runs about ${100-r.shade}% in open sun. Best when you are short on time.`;
   if(r.id==='scenic')return `Scenic Greenway keeps you in shade for about ${r.shade}% of the ride${r.park?` and rolls through ${r.park.n}`:' along tree-lined streets'}. It adds ${Math.max(d,0)} mins over the direct line.`;
   return `Safest Streets scores ${r.safety}/100: quieter side streets, ${r.lanePct}% marked bike lane, and only ${r.holes.length} pothole hotspot${r.holes.length===1?'':'s'}. It is ${Math.max(d,0)} mins slower than Fastest.`;
@@ -1157,10 +1157,10 @@ async function refreshWeather(silent=false){
   return w;
 }
 async function getSample(){if(sampleFn!==undefined)return sampleFn;try{sampleFn=window.claude&&window.claude.use?await Promise.race([window.claude.use('sample'),new Promise(r=>setTimeout(()=>r(null),6000))]):null}catch(e){sampleFn=null}return sampleFn}
-const BOT_SYS=`You are Joe, the friendly AI riding copilot inside RideRouter, a Bangkok cycling navigation app. Reply in the rider's language (English or Thai). Keep it under 70 words, plain text, no markdown. Use the app data below; never invent live traffic, weather, prices or shop stock. If something is an estimate, say so. If asked how safety is known, say this demo uses simulated route data and point to the Safety tab. Suggest one concrete next step.`;
+const BOT_SYS=`You are Joe, the friendly AI riding copilot inside RideRouter, a Bangkok cycling navigation app. Reply in the rider's language (English or Thai). Keep it under 70 words, plain text, no markdown. Use the app data below; never invent live traffic, weather, prices or shop stock. If something is an estimate, say so. If asked how safety is known, explain that route tags come from OpenStreetMap, unmatched data is disclosed, and the score is a heuristic—not crash statistics, live traffic, or a guarantee. Suggest one concrete next step.`;
 function botCtx(){
   const A=endpoint(state.A),B=endpoint(state.B),L=state.lastRide,act=state.routes.find(r=>r.id===state.active);
-  return [`Trip: ${A&&A.n} to ${B&&B.n}. Selected route: ${act&&act.name}.`,...state.routes.map(r=>`${r.name}: ${r.km.toFixed(1)} km, ${r.mins} mins, +${r.gain} m gain, ${r.flyovers} flyovers, shade ${r.shade==null?'not measured':r.shade+'%'}, safety ${r.safety}/100, bike-lane coverage ${r.lanePct}%, ${r.holes.length} pothole hotspots${r.park?`, passes ${r.park.n}`:''}`),
+  return [`Trip: ${A&&A.n} to ${B&&B.n}. Selected route: ${act&&act.name}.`,...state.routes.map(r=>`${r.name}: ${r.km.toFixed(1)} km, ${r.mins} mins, +${r.gain} m gain, ${r.flyovers} flyovers, shade ${r.shade==null?'not measured':r.shade+'%'}, safety ${r.safety}/100, separated bike-facility coverage ${r.lanePct}%, mapped cycleway coverage ${r.greenwayPct??'unknown'}%, ${r.holes.length} pothole hotspots${r.park?`, passes ${r.park.n}`:''}`),
     `Weather near rider: ${currentWeather?`${currentWeather.label}, ${currentWeather.temp}°C, rain chance ${currentWeather.prob}%, wind ${currentWeather.wind} km/h.`:'not checked yet; fetch it before answering weather questions.'}`,
     `Coins: ${state.coins}. ${L?`Last ride (${L.sample?'sample':'real'}): ${L.name}, max jitter ${L.max.toFixed(1)} m/s2, smoothness ${L.smooth}/100, ${L.holes.length} pothole alerts.`:''}`,
     `Marketplace: ${PRODUCTS.map(p=>`${p.name} ${p.price} coins at ${p.vendor}`).join('; ')}.`].join('\n');
@@ -1180,7 +1180,7 @@ function localAnswer(q,it){
   if(/weather|rain|sun|sunny|forecast|ฝน|อากาศ|แดด|พยากรณ์/i.test(q))return currentWeather?`${currentWeather.label}. It is ${currentWeather.temp}°C, with a ${currentWeather.prob}% rain chance and wind around ${currentWeather.wind} km/h.`:'I could not reach the weather service right now. Please check again before riding.';
   if(!r&&it&&(it.a==='route'||it.a==='start'))return 'Pick a start and destination first, then I can compare the routes.';if(it&&it.a==='route')return `Switched to ${r.name}. ${insightFor(r)}`;
   if(it&&it.a==='start')return `Starting ${r.name}: ${r.km.toFixed(1)} km, about ${r.mins} minutes. I will call out turns and potholes as you ride.`;
-  if(it&&it.id==='info')return 'Safety scores blend bike-lane separation, car speed, traffic and surface. This demo runs on simulated data, and the Safety tab shows the method and sources.';
+  if(it&&it.id==='info')return 'Safety scores use mapped bicycle access, cycleway separation, posted or explicitly estimated speed, road class, bridges, and tagged surface/smoothness. OSM coverage gaps are marked; the score is not crash data or a live traffic report.';
   if(it&&it.id==='coins')return `You have ${fmt(state.coins)} coins. Lights cost 850, a lock 1,100 and the carbon helmet 4,200. Each partner shop shows how far it is from your start point.`;
   if(it&&it.id==='post')return L?`Last ride: max jitter ${L.max.toFixed(1)} m/s², smoothness ${L.smooth}/100 and ${L.holes.length} pothole alert${L.holes.length===1?'':'s'}. Confirm the route in the survey to earn 25 coins.`:'Finish a ride and I will break down the telemetry for you.';
   return `I can compare the three routes, explain your telemetry, or find rewards near you. Try asking "which route has the most shade?" or tap a suggestion below.`;
@@ -1212,20 +1212,20 @@ function botOpen(){
 function botClose(){bot.open=false;$('#bot').classList.add('translate-x-full');$('#bot').setAttribute('aria-hidden','true');$('#botScrim').classList.add('pointer-events-none','opacity-0')}
 
 function renderInfo(){
-  const sig=[['bike','Separation','1/3','Bike lane or path tags (cycleway, cycleway:left/right, highway=cycleway) score Best. Quiet residential streets score Okay.','OpenStreetMap tags'],['gauge','Car speed','1/3','The maxspeed tag when present, otherwise estimated from road class (primary about 60, secondary 50, residential 30) and marked with a tilde. 30 km/h or less is Best, up to 50 Okay, above Weak.','OpenStreetMap maxspeed'],['traffic','Road class','1/3','Road class weighted by lane count, as a proxy for traffic volume and road size (OSM has no live traffic). Motorway, trunk and wide primary roads are Weak, secondary and tertiary Okay, residential, service and paths Best. Flyovers on major roads add risk. Volume is scaled up in Bangkok rush hours and down at night.','OpenStreetMap highway tag'],['activity','Surface & hazards','Live','Bumps above 4.0 m/s² on your Live rides are logged on your device with a GPS position.','Phone motion sensors']];
+  const sig=[['bike','Bike access & facilities','1/4','Cycling access restrictions are honored. Separated cycleways and mapped lanes reduce exposure; bicycle access without a mapped facility is not treated as a protected lane.','OSM bicycle, access and cycleway tags'],['gauge','Posted speed','1/4','Uses maxspeed where tagged. If missing, road-class estimates are marked with ~ and shown separately from posted limits.','OSM maxspeed and highway tags'],['layers','Surface & smoothness','1/4','Mapped surface, smoothness and tracktype tags add a ride-quality penalty. Missing tags are reported as unknown, not assumed smooth.','OSM surface, smoothness and tracktype tags'],['traffic','Road exposure','1/4','Road class and tagged lane count are a rough exposure proxy only. There is no live traffic feed, vehicle count or crash-history data in this score.','OSM highway and lanes tags'],['activity','Ride telemetry','Live','Bumps above 4.0 m/s² on Live rides are logged on this device with a GPS position.','Phone motion sensors']];
   const fx=[['74%','of road deaths in Thailand are riders of motorised two- and three-wheelers.','WHO Global Status Report 2018'],['32.7','road deaths per 100,000 people, the highest in Southeast Asia in the WHO survey.','Bangkok Post, citing WHO'],['8%','of Thai road deaths are cyclists, the same share as pedestrians.','Bangkok Post, citing WHO']];
-  const rt=[['zap','Fastest Direct','#38bdf8','The quickest path from the bike router. Ignores shade and lane quality.'],['leaf','Scenic Greenway','#4ade80','Detours through a park or tree-lined street for shade. Only taken if the trip stays within 45% of the direct distance.'],['shield','Safest Streets','#fbbf24','Maximises the safety score using quieter side streets, even when it costs a few minutes.']];
+  const rt=[['zap','Fastest Direct','#38bdf8','Fastest candidate from the OpenStreetMap bicycle router. It does not optimize for safety or mapped surface quality.'],['leaf','Scenic Greenway','#4ade80','Chooses among real bicycle routes using mapped paths/cycleways, surface tags and a park waypoint when verified. Tree shade is not reliably mapped.'],['shield','Safest Streets','#fbbf24','Uses OSM bicycle access, separated facilities, road class, tagged or estimated speed, bridge and mapped surface/smoothness data. It is a heuristic, not a safety guarantee.']];
   const st=[['Ride','Your phone logs vertical shocks while you ride.'],['Report','The post-ride survey flags safe, blocked or congested.'],['Agree','A segment rating only changes once 3 different riders agree.'],['Re-score','The next rider sees the updated route.']];
   $('#info').innerHTML=`
   <div class="rise"><div class="eyebrow">Safety</div><h1 class="font-display mt-1 text-[34px] font-bold leading-none tracking-wide sm:text-[42px]">How do we know a route is <span class="text-emerald-400">safe</span>?</h1>
    <p class="mt-2 max-w-2xl text-[13.5px] leading-snug text-slate-400">We don't claim a road is safe. RideRouter ranks your options by the factors that matter most for riders in Bangkok, shows you the evidence, and lets riders correct it.</p></div>
-  <div class="rise mt-4 flex items-start gap-3 rounded-xl border border-amber-400/40 bg-amber-400/[.08] p-3.5 text-[13px] text-amber-100" style="--i:1">${ic('alert','mt-0.5 h-5 w-5 text-amber-300')}<span><b>What is real.</bWhen connected, routes, speed limits, bike lanes and elevation come from OpenStreetMap and open APIs. A "~" speed is estimated from road class where OpenStreetMap has no limit tagged. Demo rides use a simulated sensor; Live rides use your phone.</span></div>
+  <div class="rise mt-4 flex items-start gap-3 rounded-xl border border-amber-400/40 bg-amber-400/[.08] p-3.5 text-[13px] text-amber-100" style="--i:1">${ic('alert','mt-0.5 h-5 w-5 text-amber-300')}<span><b>What is real.</b>Routes use the OpenStreetMap bicycle router. Road-tag scoring reads OSM access, cycleway, speed, class, lane, bridge, surface and smoothness tags when available. Tilded speeds/lane counts are estimates; unmatched segments are marked. There is no live traffic or crash-history feed. Demo rides simulate sensors; Live rides use your phone.</span></div>
   <h2 class="font-display mt-7 text-[26px] font-bold tracking-wide">The safety score</h2>
-  <p class="mt-1 text-[12.5px] text-slate-400">Each route is cut into 12 segments and rated Best, Okay or Weak on every signal. The score blends the average risk with the worst 20% of the route, so one dangerous stretch drags it down, and a route that is mostly on major roads without a protected lane is capped. It never reaches 100. Surface hazards come from your Live rides and do not change the score yet.</p>
+  <p class="mt-1 text-[12.5px] text-slate-400">OSM road ways are matched to route samples, preferably by exact route-node pairs; the nearby-geometry fallback is labelled as approximate. Route samples are taken about every 80 m and grouped into 12 visual summaries. The score combines mean mapped-tag risk with the highest-risk 20% and is capped when too much route data is missing or the route relies on major roads without a protected facility. It is not derived from crash records or live traffic, and it is not a safety guarantee. Your ride's accelerometer bumps are separate telemetry and do not alter the road score.</p>
   <div class="mt-3 grid gap-3 sm:grid-cols-2">${sig.map(([i,n,w,d,src],k)=>Card(`<div class="p-4"><div class="flex items-center gap-3"><span class="grid h-10 w-10 place-items-center rounded-lg bg-emerald-400/15 text-emerald-300">${ic(i,'h-5 w-5')}</span><div class="min-w-0 flex-1 font-display text-[22px] font-semibold leading-none">${n}</div><span class="num text-[30px] font-bold text-[var(--neon)]">${w}</span></div><p class="mt-2.5 text-[12.5px] leading-snug text-slate-300">${d}</p><div class="mt-3 flex flex-wrap items-center gap-2">${Badge('Data source','secondary')}<span class="text-[11px] text-slate-400">${src}</span></div></div>`,'static rise',`style="--i:${k+2}"`)).join('')}</div>
   <h2 class="font-display mt-7 text-[26px] font-bold tracking-wide">What each route type optimises</h2>
   <div class="mt-3 grid gap-3 sm:grid-cols-3">${rt.map(([i,n,c,d])=>Card(`<div class="p-4"><span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-bold" style="color:${c};border-color:${c}66;background:${c}14">${ic(i,'h-3.5 w-3.5')}${n}</span><p class="mt-2.5 text-[12.5px] leading-snug text-slate-300">${d}</p></div>`,'static',`style="--c:${c}"`)).join('')}</div>
-  <p class="mt-2 text-[12px] text-slate-400">Joe's pick blends safety (50%) and shade (35%), minus a penalty for every extra minute versus Fastest.</p>
+  <p class="mt-2 text-[12px] text-slate-400">Joe's pick blends the OSM safety score (50%) with mapped paths/cycleways (35%); demo geometry substitutes its illustrative shade value. Extra time versus Fastest is penalized. No live traffic or shade feed is implied.</p>
   <h2 class="font-display mt-7 text-[26px] font-bold tracking-wide">Why these signals</h2>
   <div class="mt-3 grid gap-3 sm:grid-cols-3">${fx.map(([n,d,src])=>Card(`<div class="p-4"><div class="num text-[44px] font-bold leading-none text-[var(--neon)]">${n}</div><p class="mt-2 text-[12.5px] leading-snug text-slate-200">${d}</p><div class="mt-2 text-[11px] text-slate-500">${src}</div></div>`,'static')).join('')}</div>
   <p class="mt-2 text-[12px] text-slate-400">Most deaths involve fast traffic and little separation, so lane protection and car speed carry the most weight.</p>
@@ -1284,34 +1284,31 @@ async function osrm(p,alt){
   if(!j.routes||!j.routes.length)throw new Error('no route');return j.routes}
 function sample(r,gap=100){const P=r.geometry.coordinates.map(([lo,la])=>[la,lo]),o=[P[0]];let a=0;for(let i=1;i<P.length;i++){a+=kmBetween(P[i-1][0],P[i-1][1],P[i][0],P[i][1])*1000;if(a>=gap){o.push(P[i]);a=0}}o.push(P[P.length-1]);return o}
 const MIRRORS=['https://overpass-api.de/api/interpreter','https://lz4.overpass-api.de/api/interpreter','https://z.overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.openstreetmap.fr/api/interpreter'];
-const todF=()=>{const h=new Date().getHours();return(h>=7&&h<10)||(h>=16&&h<20)?1.25:(h>=22||h<5)?.7:1};
-/* Traffic proxy: OSM has no live traffic, so road class x lane count stands in for volume and road size */
+/* OSM road class and tagged lane count are exposure proxies, not observed traffic. */
 const CLSW={motorway:5,motorway_link:4.5,trunk:5,trunk_link:4.5,primary:4,primary_link:3.8,secondary:3,secondary_link:2.8,tertiary:2,tertiary_link:1.9,unclassified:1.4,residential:1,living_street:.3,service:.6,track:.3,cycleway:0,path:0,footway:0,pedestrian:0};
 const CLSV={motorway:90,motorway_link:60,trunk:70,trunk_link:50,primary:60,primary_link:45,secondary:50,secondary_link:40,tertiary:40,tertiary_link:35,unclassified:30,residential:30,living_street:15,service:20,track:15};
 const CLSL={motorway:3,trunk:3,primary:3,secondary:2,tertiary:2};
+const SURFACE_RISK={asphalt:0,concrete:0,concrete_lanes:.02,compacted:.05,fine_gravel:.1,paving_stones:.12,sett:.18,cobblestone:.24,gravel:.22,ground:.25,dirt:.28,earth:.28,unpaved:.25,grass:.3,sand:.42,mud:.52,wood:.2,metal:.15};
+const SMOOTHNESS_RISK={excellent:0,good:.02,intermediate:.07,bad:.18,very_bad:.32,horrible:.48,very_horrible:.68,impassable:.9};
 function rate(t){
   if(!t)return null;
-  const hw=t.highway||'',base=hw.replace('_link',''),tagMs=parseInt(t.maxspeed),has=!isNaN(tagMs);
-  const lanes=parseInt(t.lanes)||CLSL[base]||1,off=/^(cycleway|path|footway|pedestrian|track)$/.test(hw);
-  const ms=has?tagMs:(off?null:(CLSV[hw]||30)),bikeOk=t.bicycle!=='no'&&t.bicycle!=='dismount';
-  const cyc=['cycleway','cycleway:left','cycleway:right','cycleway:both'],
-    sep=hw==='cycleway'||t.bicycle==='designated'||cyc.some(k=>/track/.test(t[k]||'')),
-    lane=cyc.some(k=>t[k]&&!/^(no|none|separate)$/.test(t[k]))||t.bicycle==='yes';
-  let bike=0;
-  if(!bikeOk)bike=0;else if(sep)bike=2;else if(off)bike=(hw==='footway'||hw==='pedestrian')?1:2;else if(lane)bike=1;else if(/^(residential|living_street|service|track)$/.test(hw))bike=1;
-  const w=CLSW[hw]!=null?CLSW[hw]:1,major=w>=3,brg=!!t.bridge&&t.bridge!=='no',fast=t.motorroad==='yes'||t.expressway==='yes',
-    vol=w*(1+Math.max(0,lanes-2)*.4)*(fast?1.15:1)*todF(),spd=ms==null?2:ms<=30?2:ms<=50?1:0,cls=vol>=3.5?0:vol>=1.6?1:2,
-    sv=ms==null?0:clamp((ms-20)/60,0,1),tv=clamp(vol/5,0,1);
-  let risk=.55*tv+.45*sv;
-  if(bike===2)risk*=.15;else if(bike===1&&major)risk*=.6;
-  if(brg&&major&&bike<2)risk=Math.min(1,risk+.12);
-  if((hw==='motorway'||hw==='trunk'||fast)&&bike<2)risk=Math.max(risk,.95);
-  if(!bikeOk&&!off)risk=Math.max(risk,.9);
-  return{name:t.name||t['name:en']||t.ref||(hw?hw.replace(/_/g,' ')+' (unnamed)':'Unnamed'),hw,ms,inf:!has&&ms!=null,lanes,bridge:brg,major,bike,spd,cls,risk}}
-async function overpassPost(qy){
-  const errs=[],wrap=u=>jf(u,{method:'POST',body:'data='+encodeURIComponent(qy),headers:{'content-type':'application/x-www-form-urlencoded'}},9000).then(j=>{if(!j||!Array.isArray(j.elements))throw new Error('bad reply');return j}).catch(e=>{let h='?';try{h=new URL(u).host}catch(x){}errs.push(h+': '+((e&&e.message)||'blocked'));throw e});
-  for(const grp of[MIRRORS.slice(0,3),MIRRORS.slice(3)]){try{return await Promise.any(grp.map(wrap))}catch(e){}}
-  const er=new Error('road servers unreachable ('+[...new Set(errs)].slice(0,3).join(' | ')+')');er.net=true;throw er}
+  const hw=t.highway||'',base=hw.replace('_link',''),speedText=String(t.maxspeed||t['maxspeed:forward']||'').toLowerCase(),speedMatch=speedText.match(/[0-9]+(?:\.[0-9]+)?/),speedNumber=speedMatch?Number(speedMatch[0])*(/mph/.test(speedText)?1.60934:1):null,hasSpeed=Number.isFinite(speedNumber),rawLanes=Number.parseInt(t.lanes,10),hasLanes=Number.isFinite(rawLanes)&&rawLanes>0,lanes=hasLanes?rawLanes:(CLSL[base]||1),off=/^(cycleway|path|footway|pedestrian|track)$/.test(hw),footway=/^(footway|pedestrian)$/.test(hw),bicycle=t.bicycle||'',access=t.access||'',conditionalAccess=!!(t['bicycle:conditional']||t['access:conditional']),bikeExplicit=/^(yes|designated|permissive|official|destination)$/.test(bicycle);
+  const ms=hasSpeed?speedNumber:(off?null:(CLSV[hw]??null)),cyclewayTags=['cycleway','cycleway:left','cycleway:right','cycleway:both'].map(k=>String(t[k]||'').toLowerCase()),separated=hw==='cycleway'||cyclewayTags.some(v=>/^(track|separate|buffered_track|protected_lane)$/.test(v))||(footway&&t.segregated==='yes'),markedLane=cyclewayTags.some(v=>/^(lane|opposite_lane|shared_lane|share_busway|opposite_share_busway|buffered_lane)$/.test(v));
+  const hardNo=/^(no|dismount|use_sidepath)$/.test(bicycle)||hw==='motorway'||hw==='motorway_link'||((/^(no|private|permit|customers)$/.test(access)||t.motorroad==='yes')&&!bikeExplicit),bikeAllowed=!hardNo&&(!footway||bikeExplicit||t.segregated==='yes');
+  const bikeFacility=!bikeAllowed?0:separated||hw==='cycleway'||(hw==='path'&&bikeExplicit)?2:markedLane?1:0,greenway=bikeAllowed&&(hw==='cycleway'||(hw==='path'&&bikeFacility===2));
+  const surface=String(t.surface||'').toLowerCase(),smoothness=String(t.smoothness||'').toLowerCase(),surfaceKnown=Object.prototype.hasOwnProperty.call(SURFACE_RISK,surface),smoothnessKnown=Object.prototype.hasOwnProperty.call(SMOOTHNESS_RISK,smoothness),surfaceRisk=SURFACE_RISK[surface]??0,smoothnessRisk=SMOOTHNESS_RISK[smoothness]??0,tracktypeRisk=/^grade[1-5]$/.test(t.tracktype||'')?Math.max(0,(Number(t.tracktype.slice(-1))-1)*.08):0;
+  const w=CLSW[hw]!=null?CLSW[hw]:1.3,major=w>=3,brg=!!t.bridge&&t.bridge!=='no',fast=t.motorroad==='yes'||t.expressway==='yes',speedRisk=ms==null?(off ? .12 : .3):clamp((ms-20)/65,0,1),roadExposure=clamp(w*(1+Math.max(0,lanes-2)*.32)*(fast?1.1:1)/5,0,1),sv=ms==null?0:ms<=30?2:ms<=50?1:0,cls=roadExposure>=.68?0:roadExposure>=.32?1:2;
+  let risk=.55*roadExposure+.45*speedRisk;
+  if(bikeFacility===2)risk*=.18;else if(bikeFacility===1)risk*=.52;else if(greenway)risk*=.4;
+  if(brg&&major&&bikeFacility<2)risk+=.12;
+  if(fast&&bikeFacility<2)risk=Math.max(risk,.95);
+  if(!bikeAllowed)risk=1;
+  if(bicycle==='destination'||access==='destination')risk+=.1;
+  if(conditionalAccess)risk+=.14;
+  risk+=surfaceRisk*.45+smoothnessRisk*.35+tracktypeRisk;
+  if((new Date().getHours()<6||new Date().getHours()>=19)&&t.lit==='no')risk+=.1;
+  risk=clamp(risk,0,1);
+  return{name:t.name||t['name:en']||t.ref||(hw?hw.replace(/_/g,' ')+' (unnamed)':'Unnamed'),hw,ms,inf:!hasSpeed&&ms!=null,lanes,lanesInf:!hasLanes,bridge:brg,major,bike:bikeFacility,bikeFacility,bikeAllowed,bicycle,access,conditionalAccess,greenway,surface,surfaceKnown,surfaceRisk,smoothness,smoothnessKnown,smoothnessRisk,tracktypeRisk,accessLimited:bicycle==='destination'||access==='destination',spd:sv,cls,risk};}
 const hav=(a,b)=>kmBetween(a[0],a[1],b[0],b[1])*1000;
 /* Fast path: OSRM tells us exactly which OSM nodes each route runs over. One small Overpass query returns only the ways
    that contain those nodes (tags + node lists, no geometry), and every route segment is matched exactly by node pair. */
@@ -1319,7 +1316,9 @@ async function annotateNodes(rs){
   const segs=rs.map(r=>{const pairs=[],dist=[];r.legs.forEach(l=>{const a=l.annotation,n=Math.min(a.nodes.length-1,a.distance.length);for(let i=0;i<n;i++){pairs.push([a.nodes[i],a.nodes[i+1]]);dist.push(a.distance[i])}});return{pairs,dist}});
   if(segs.some(g=>g.pairs.length<3))throw new Error('no node data');
   const ids=new Set();segs.forEach(g=>g.pairs.forEach(q=>{ids.add(q[0]);ids.add(q[1])}));
-  const j=await overpassPost(`[out:json][timeout:25];node(id:${[...ids].join(',')})->.n;way(bn.n)["highway"]["highway"!~"^(proposed|construction|elevator|raceway|bus_guideway|corridor|platform)$"];out body;`);
+  let south=90,west=180,north=-90,east=-180;for(const r of rs)for(const[lon,lat]of r.geometry.coordinates){south=Math.min(south,lat);north=Math.max(north,lat);west=Math.min(west,lon);east=Math.max(east,lon)}
+  const bbox=[Math.max(13.35,south-.01),Math.max(100.25,west-.01),Math.min(14.05,north+.01),Math.min(101.03,east+.01)];
+  const j=await jf('/api/osm',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({nodes:[...ids],bbox})},12000);
   const byPair=new Map(),byNode=new Map(),ways=j.elements.filter(e=>e.type==='way'&&e.nodes);
   const put=(k,a)=>{const o=byPair.get(k);if(!o||a.risk>o.risk)byPair.set(k,a)};
   for(const w of ways){const a=rate(w.tags||{});w.nodes.forEach((n,i)=>{if(ids.has(n)){let l=byNode.get(n);if(!l)byNode.set(n,l=[]);l.push(a)}if(i&&(ids.has(n)||ids.has(w.nodes[i-1]))){put(w.nodes[i-1]+'>'+n,a);put(n+'>'+w.nodes[i-1],a)}})}
@@ -1334,60 +1333,64 @@ async function annotateNodes(rs){
     if(!A.length){A.push(rated[0]||null);P.push(G[0])}
     att.push(A);S.push(P)});
   if(hit<tot*.3)throw new Error('route nodes did not match road data');
-  return{att,S,tiles:{ok:1,total:1,ways:ways.length}}}
-function annotate(rs,note){return annotateTiles(rs,note)}
-const TILE=.01,TILES=new Map(),SKIP='steps|corridor|platform|proposed|construction|elevator|raceway|bus_guideway|footway|pedestrian|bridleway';
+  return{att,S,tiles:{ok:1,total:1,ways:ways.length},match:'exact-node-pairs'}}
+async function annotate(rs,note){
+  const hasNodeAnnotations=rs.every(r=>r.legs?.length&&r.legs.every(l=>Array.isArray(l.annotation?.nodes)&&l.annotation.nodes.length>1));
+  if(hasNodeAnnotations){try{return await annotateNodes(rs)}catch(e){}}
+  const result=await annotateTiles(rs,note);result.match='nearby-geometry';return result;
+}
+const TILE=.01,TILES=new Map(),SKIP='steps|corridor|platform|proposed|construction|elevator|raceway|bus_guideway|bridleway';
 // Keep safety planning bounded: a route must never wait indefinitely on one OSM mirror.
-const SAFETY_SCAN_LIMIT=10000, TILE_REQUEST_LIMIT=2600;
+const SAFETY_SCAN_LIMIT=10000, TILE_REQUEST_LIMIT=7000;
 /* One small Overpass query per ~1 km tile, tried across several mirrors, cached for the session.
    Big around-polyline queries are what time out; small bbox tiles are cheap for the server. */
-const TKEEP=['highway','name','name:en','ref','maxspeed','lanes','bicycle','cycleway','cycleway:left','cycleway:right','cycleway:both','bridge','motorroad','expressway','oneway','junction'];
+const TKEEP=['highway','name','name:en','ref','maxspeed','maxspeed:forward','lanes','bicycle','bicycle:conditional','access','access:conditional','cycleway','cycleway:left','cycleway:right','cycleway:both','oneway','oneway:bicycle','bridge','motorroad','expressway','junction','segregated','surface','smoothness','tracktype','lit'];
 let idbP;const idb=()=>idbP||(idbP=new Promise(res=>{try{const r=indexedDB.open('rr_tiles',1);r.onupgradeneeded=()=>r.result.createObjectStore('t');r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}}));
 async function idbGet(k){const d=await idb();return d?new Promise(res=>{try{const q=d.transaction('t').objectStore('t').get(k);q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)}catch(e){res(null)}}):null}
 async function idbSet(k,v){const d=await idb();if(d)try{d.transaction('t','readwrite').objectStore('t').put(v,k)}catch(e){}}
 const hydrate=ws=>ws.map(w=>{const g=w.g.map(p=>proj(p[0],p[1]));let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;g.forEach(q=>{x0=Math.min(x0,q[0]);y0=Math.min(y0,q[1]);x1=Math.max(x1,q[0]);y1=Math.max(y1,q[1])});return{t:w.t,g,ll:w.g,bb:[x0,y0,x1,y1]}});
 /* Hedged request: ask one mirror, and if it has not answered in 1.4 s (or it fails) ask the next one too. First good reply wins, the rest are cancelled. */
-function hedge(q,errs){return new Promise((res,rej)=>{const cs=[],n=Math.min(5,MIRRORS.length),st=Math.floor(Math.random()*MIRRORS.length);let next=0,fails=0,done=false,timer;
+function hedge(q,errs){return new Promise((res,rej)=>{const cs=[],n=Math.min(3,MIRRORS.length),st=Math.floor(Math.random()*MIRRORS.length);let next=0,fails=0,done=false,timer;
   const fin=(ok,v)=>{if(done)return;done=true;clearTimeout(timer);cs.forEach(c=>{try{c.abort()}catch(e){}});ok?res(v):rej(v)};
   const go=()=>{if(done||next>=n)return;clearTimeout(timer);const u=MIRRORS[(st+next++)%MIRRORS.length],c=new AbortController();cs.push(c);const tm=setTimeout(()=>c.abort(),TILE_REQUEST_LIMIT);
     fetch(u+'?data='+encodeURIComponent(q),{signal:c.signal}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(j=>{if(!j||!Array.isArray(j.elements)||(!j.elements.length&&j.remark))throw new Error('busy');fin(true,j)})
     .catch(e=>{if(done)return;let h='?';try{h=new URL(u).host}catch(x){}errs.push(h+': '+((e&&e.message)||'blocked'));if(++fails>=n)fin(false,new Error('all mirrors failed'));else go()}).finally(()=>clearTimeout(tm));
-    timer=setTimeout(go,240)};
+    timer=setTimeout(go,1400)};
   go()})}
 function fetchTile(ti,tj,errs){
   const key=ti+'_'+tj;if(TILES.has(key))return TILES.get(key);
-  const pad=.0004,q=`[out:json][timeout:5];way["highway"]["highway"!~"^(${SKIP})$"](${(ti*TILE-pad).toFixed(5)},${(tj*TILE-pad).toFixed(5)},${((ti+1)*TILE+pad).toFixed(5)},${((tj+1)*TILE+pad).toFixed(5)});out tags geom qt;`;
-  const pr=(async()=>{const c=await idbGet('v2_'+key);if(c&&Date.now()-c.t<6048e5)return hydrate(c.w);
-    const j=await hedge(q,errs);
+const pad=.0004,south=ti*TILE-pad,west=tj*TILE-pad,north=(ti+1)*TILE+pad,east=(tj+1)*TILE+pad,q=`[out:json][timeout:5];way["highway"]["highway"!~"^(${SKIP})$"](${south.toFixed(5)},${west.toFixed(5)},${north.toFixed(5)},${east.toFixed(5)});out tags geom qt;`;
+  const pr=(async()=>{const c=await idbGet('v3_'+key);if(c&&Date.now()-c.t<6048e5)return hydrate(c.w);
+  let j;try{const params=new URLSearchParams({south:south.toFixed(5),west:west.toFixed(5),north:north.toFixed(5),east:east.toFixed(5)});j=await jf(`/api/osm?${params.toString()}`,{method:'GET',headers:{accept:'application/json'}},12000)}catch(proxyError){errs.push('RideRouter OSM proxy: '+((proxyError&&proxyError.message)||'unavailable'));j=await hedge(q,errs)}
     const w=j.elements.filter(x=>x.geometry&&x.geometry.length>1).map(x=>{const t={};TKEEP.forEach(k=>{if(x.tags&&x.tags[k]!=null)t[k]=x.tags[k]});return{t,g:x.geometry.map(p=>[+p.lat.toFixed(5),+p.lon.toFixed(5)])}});
-    idbSet('v2_'+key,{t:Date.now(),w});return hydrate(w)})();
+    idbSet('v3_'+key,{t:Date.now(),w});return hydrate(w)})();
   TILES.set(key,pr);pr.catch(()=>TILES.delete(key));return pr}
 /* Start loading road tiles for the first routes while the alternatives are still being planned */
 function corridor(rts){const ks=new Map();rts.forEach(r=>sample(r,200).forEach(([la,ln])=>{const a=Math.floor(la/TILE),b=Math.floor(ln/TILE),fa=la/TILE-a,fb=ln/TILE-b,da=fa<.32?-1:fa>.68?1:0,db=fb<.32?-1:fb>.68?1:0;[[0,0],[da,0],[0,db],[da,db]].forEach(([i,j])=>ks.set((a+i)+'_'+(b+j),[a+i,b+j]))}));return[...ks.values()]}
-function prefetch(rts){const e=[];pool(corridor(rts),12,([a,b])=>fetchTile(a,b,e))}
+function prefetch(rts){const e=[];pool(corridor(rts),6,([a,b])=>fetchTile(a,b,e))}
 /* Own safety router: street graph from the cached road tiles + Dijkstra, cost = length x (1 + 8 x risk).
-   Risk = road class, lane count (size), speed and time-of-day traffic, so big roads without bike lanes are very expensive.
+   Risk uses mapped bicycle access, cycleway separation, road class, lane count, posted or clearly estimated speed, surface and smoothness. It does not use live traffic or crash data.
    The path is snapped to real roads by the bike router via waypoints, then scored like every other route. */
 async function safeRoute(A,B,rts){
   const errs=[],got=[],N=new Map(),P=[],adj=[],seen=new Set();
   // Never build a safety graph from a timed-out subset of tiles. A partial graph
   // can silently route through gaps and was the source of "partly mapped" results.
   const keys=corridor(rts), load=async([a,b])=>{try{return await fetchTile(a,b,errs)}catch(e){return null}};
-  let results=await pool(keys,12,load);
+  let results=await pool(keys,6,load);
   const missing=keys.filter((_,i)=>!results[i]);
   if(missing.length) {
-    const retry=await pool(missing,6,load);
+    const retry=await pool(missing,3,load);
     let j=0;results=results.map(v=>v||retry[j++]);
   }
   results.forEach(t=>{if(t)got.push(t)});
   const tl=got.slice();
   const id=(la,ln)=>{const k=Math.round(la*1e5)+'_'+Math.round(ln*1e5);let v=N.get(k);if(v==null){v=P.length;N.set(k,v);P.push([la,ln]);adj.push([])}return v};
   tl.forEach(t=>t&&t.forEach(w=>{const a=rate(w.t);if(!a||(a.risk>=.9&&a.bike<2))return;
-    const off=/^(cycleway|path|track)$/.test(a.hw),ow=w.t.oneway,rv=!off&&(ow==='yes'||ow==='1'||w.t.junction==='roundabout'),fw=!off&&ow==='-1',f=a.major&&a.bike<2?1.25:1;
+    const off=/^(cycleway|path|track)$/.test(a.hw),bikeOneWay=w.t['oneway:bicycle'],wayOneWay=w.t.oneway||((w.t.junction==='roundabout')?'yes':'no'),direction=bikeOneWay==='no'?'both':bikeOneWay==='-1'?'reverse':bikeOneWay==='yes'?'forward':wayOneWay==='-1'?'reverse':wayOneWay==='yes'||wayOneWay==='1'?'forward':'both',f=a.major&&a.bike<2?1.25:1;
     for(let i=1;i<w.ll.length;i++){const p=w.ll[i-1],q=w.ll[i],u=id(p[0],p[1]),v=id(q[0],q[1]);if(u===v)continue;const k=u+'>'+v;if(seen.has(k))continue;seen.add(k);const d=hav(p,q);
-      if(!fw)adj[u].push([v,d,a.risk,f]);if(!rv)adj[v].push([u,d,a.risk,f])}}));
+      if(direction!=='reverse')adj[u].push([v,d,a.risk,f]);if(direction!=='forward')adj[v].push([u,d,a.risk,f])}}));
   if(P.length<50)return null;
-  const near=p=>{let b=-1,bd=300;P.forEach((q,i)=>{const d=hav(p,q);if(d<bd){bd=d;b=i}});return b},s=near([A.lat,A.lng]),t=near([B.lat,B.lng]);if(s<0||t<0)return null;
+  const near=p=>{let b=-1,bd=80;P.forEach((q,i)=>{const d=hav(p,q);if(d<bd){bd=d;b=i}});return b},s=near([A.lat,A.lng]),t=near([B.lat,B.lng]);if(s<0||t<0)return null;
   /* k = how hard risky roads are punished: 8 = safest, 2.2 = balanced */
   const run=k=>{const dist=new Float64Array(P.length).fill(Infinity),prev=new Int32Array(P.length).fill(-1),H=[];
     const push=x=>{H.push(x);let i=H.length-1;while(i){const p=(i-1)>>1;if(H[p][0]<=H[i][0])break;[H[p],H[i]]=[H[i],H[p]];i=p}},
@@ -1395,7 +1398,7 @@ async function safeRoute(A,B,rts){
     dist[s]=0;push([0,s]);while(H.length){const[d,u]=pop();if(d>dist[u])continue;if(u===t)break;for(const[v,w,r,f]of adj[u]){const nd=d+w*(1+k*r)*f;if(nd<dist[v]){dist[v]=nd;prev[v]=u;push([nd,v])}}}
     if(prev[t]<0&&s!==t)return Promise.resolve(null);
     const path=[];for(let u=t;u>=0;u=prev[u])path.push(P[u]);path.reverse();
-    const vias=[];let acc=0;for(let i=1;i<path.length-1;i++){acc+=hav(path[i-1],path[i]);if(acc>=450&&vias.length<20){vias.push(path[i]);acc=0}}
+    const vias=[];let acc=0;for(let i=1;i<path.length-1;i++){acc+=hav(path[i-1],path[i]);if(acc>=450&&vias.length<80){vias.push(path[i]);acc=0}}
     return osrm([[A.lat,A.lng],...vias,[B.lat,B.lng]],false).then(r=>r[0])};
   const[safe,bal]=await Promise.all([run(8),run(2.2)].map(p=>p.catch(()=>null)));return{safe,bal}}
 async function pool(items,n,fn){const out=new Array(items.length);let i=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const k=i++;try{out[k]=await fn(items[k])}catch(e){out[k]=null}}}));return out}
@@ -1407,31 +1410,31 @@ async function annotateTiles(rs,note){
   // batch after an early mirror failure: that created the old "partly mapped"
   // state even when the next mirror would have answered successfully.
   const load=async([ti,tj])=>{try{return await fetchTile(ti,tj,errs)}catch(e){return null}};
-  let res=await pool(list,12,async key=>{const r=await load(key);done++;note&&note(done,list.length);return r});
+  let res=await pool(list,6,async key=>{const r=await load(key);done++;note&&note(done,list.length);return r});
   for(let pass=0;pass<1;pass++){
     const missing=list.filter((_,i)=>!res[i]);
     if(!missing.length)break;
-    const retry=await pool(missing,6,async key=>{const r=await load(key);done++;note&&note(Math.min(done,list.length),list.length);return r});
+    const retry=await pool(missing,3,async key=>{const r=await load(key);done++;note&&note(Math.min(done,list.length),list.length);return r});
     let j=0;res=res.map(v=>v||retry[j++]);
   }
   const ok=res.filter(Boolean).length;
   if(!ok)throw new Error(`Road data unavailable (${[...new Set(errs)].slice(0,3).join(' | ')||'no reply'})`);
   const byKey=new Map(list.map(([ti,tj],i)=>[ti+'_'+tj,res[i]])),ways=res.filter(Boolean).reduce((a,t)=>a+t.length,0);
   const dseg=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy,t=L?clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L,0,1):0;return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)};
-  const att=S.map(s=>s.map(ll=>{const W=byKey.get(Math.floor(ll[0]/TILE)+'_'+Math.floor(ll[1]/TILE));if(!W)return null;const p=proj(ll[0],ll[1]);let best=null,bd=1.1;
+  const att=S.map(s=>s.map(ll=>{const W=byKey.get(Math.floor(ll[0]/TILE)+'_'+Math.floor(ll[1]/TILE));if(!W)return null;const p=proj(ll[0],ll[1]);let best=null,bd=.48;
     for(const w of W){const b=w.bb;if(p[0]<b[0]-1.1||p[0]>b[2]+1.1||p[1]<b[1]-1.1||p[1]>b[3]+1.1)continue;for(let i=1;i<w.g.length;i++){const d=dseg(p,w.g[i-1],w.g[i]);if(d<bd){bd=d;best=w.t}}}
     return rate(best)}));
-  return{att,S,tiles:{ok,total:list.length,ways}}}
+  return{att,S,tiles:{ok,total:list.length,ways},match:'nearby-geometry'}}
 function derive(R,att,pos){const n=att.length,acc=Array.from({length:12},()=>[0,0,0,0]),rows={bike:[],speed:[],traffic:[]};
-  att.forEach((a,i)=>{const s=acc[Math.min(11,Math.floor(i/n*12))],v=a||{bike:1,spd:1,cls:1};s[0]+=v.bike;s[1]+=v.spd;s[2]+=v.cls;s[3]++});
-  acc.forEach(s=>{const c=Math.max(s[3],1);rows.bike.push(Math.round(s[0]/c));rows.speed.push(Math.round(s[1]/c));rows.traffic.push(Math.round(s[2]/c))});
+  att.forEach((a,i)=>{if(!a)return;const s=acc[Math.min(11,Math.floor(i/n*12))];s[0]+=a.bikeFacility;s[1]+=a.spd;s[2]+=a.cls;s[3]++});
+  acc.forEach(s=>{if(!s[3]){rows.bike.push(3);rows.speed.push(3);rows.traffic.push(3);return}rows.bike.push(Math.round(s[0]/s[3]));rows.speed.push(Math.round(s[1]/s[3]));rows.traffic.push(Math.round(s[2]/s[3]))});
   R.lanes=rows;
-  const L=Math.max(n,1),pc=f=>Math.round(att.filter(a=>a&&f(a)).length/L*100),rk=att.map(a=>a?a.risk:.4),mean=rk.reduce((a,v)=>a+v,0)/L,
+  const L=Math.max(n,1),pc=f=>Math.round(att.filter(a=>a&&f(a)).length/L*100),rk=att.map(a=>a?a.risk:.5),mean=rk.reduce((a,v)=>a+v,0)/L,
     top=rk.slice().sort((x,y)=>y-x).slice(0,Math.max(1,Math.ceil(rk.length*.2))),worst=top.reduce((a,v)=>a+v,0)/top.length;
   R.risk=mean*.65+worst*.35;R.majorPct=pc(a=>a.major&&a.bike<2);R.bridgePct=pc(a=>a.bridge&&a.major);R.unmatched=Math.round(att.filter(a=>!a).length/L*100);
-  R.safety=clamp(Math.round(97-R.risk*92),5,97);if(R.majorPct>=50)R.safety=Math.min(R.safety,45);else if(R.majorPct>=30)R.safety=Math.min(R.safety,60);
-  if(R.unmatched>=40)R.safety=Math.min(R.safety,50);R.lanePct=pc(a=>a.bike===2);R.tagged=pc(a=>a.ms!=null&&!a.inf);R.slowPct=pc(a=>a.ms!=null&&a.ms<=40);
-  const gk=R.km/L,roads=[];att.forEach(a=>{const nm=a?a.name:'Unmapped path',ms=a?a.ms:null,l=roads[roads.length-1];if(l&&l.name===nm&&l.ms===ms)l.km+=gk;else roads.push({name:nm,ms,km:gk,inf:a?a.inf:false,lanes:a?a.lanes:1})});
+  R.safety=clamp(Math.round(96-R.risk*90),5,96);if(R.majorPct>=50)R.safety=Math.min(R.safety,45);else if(R.majorPct>=30)R.safety=Math.min(R.safety,60);
+  if(R.unmatched>=40)R.safety=Math.min(R.safety,50);R.lanePct=pc(a=>a.bike===2);R.facilityPct=pc(a=>a.bikeFacility>0);R.greenwayPct=pc(a=>a.greenway);R.surfaceCoverage=pc(a=>a.surfaceKnown);R.smoothnessCoverage=pc(a=>a.smoothnessKnown);R.conditionalPct=pc(a=>a.conditionalAccess);R.roughSurfacePct=pc(a=>a.surfaceRisk>=.2||a.smoothnessRisk>=.2);R.tagged=pc(a=>a.ms!=null&&!a.inf);R.slowPct=pc(a=>a.ms!=null&&a.ms<=40);
+  const gk=R.km/L,roads=[];att.forEach(a=>{const nm=a?a.name:'Unmapped path',ms=a?a.ms:null,surface=a?a.surface:'',smoothness=a?a.smoothness:'',lanes=a?a.lanes:1,lanesInf=a?a.lanesInf:true,l=roads[roads.length-1];if(l&&l.name===nm&&l.ms===ms&&l.surface===surface&&l.smoothness===smoothness&&l.lanes===lanes)l.km+=gk;else roads.push({name:nm,ms,km:gk,inf:a?a.inf:false,lanes,lanesInf,surface,smoothness})});
   R.roads=roads;R.flyovers=new Set(att.filter(a=>a&&a.bridge).map(a=>a.name)).size;
   R.hot=[];R.hotRoads=[];if(pos){const P=i=>proj(pos[i][0],pos[i][1]);let cur=null;
     att.forEach((a,i)=>{const hot=a&&a.risk>=.55&&a.bike<2;
@@ -1468,12 +1471,12 @@ async function loadReal(fit){
   try{
     const c=fetchCands(A,B),[d,s2]=await Promise.all([c.dp,c.s2p]);if(tok!==lrTok)return;
     if(d[0].distance>30000)throw new Error('too far');
-    const sp=c.sp,fast=mkReal('fastest',d[0],A,B,sp,0),scen=mkReal('scenic',s2[0],A,B,sp,1),
-      pend={...RDEF.safest,A,B,pts:[],cum:[0],len:0,km:0,mins:0,pending:true,real:true,holes:[],trace:[],man:[],elev:null,gain:null,shade:null,flyovers:null,lanes:{bike:[],speed:[],traffic:[]},safety:0,lanePct:0};
+    const sp=c.sp,fast=mkReal('fastest',d[0],A,B,sp,0);let scen=mkReal('scenic',s2[0],A,B,sp,1);
+    const pend={...RDEF.safest,A,B,pts:[],cum:[0],len:0,km:0,mins:0,pending:true,real:true,holes:[],trace:[],man:[],elev:null,gain:null,shade:null,flyovers:null,lanes:{bike:[],speed:[],traffic:[]},safety:0,lanePct:0};
     if(state.active==='safest')state.active='scenic';
     state.loading='';state.routes=[fast,scen,pend];state.routes.forEach(r=>r.delta=r.mins-fast.mins);
     renderCards();drawRoutes();typeInsight();setTimeout(scrollToActive,30);if(fit)fitView(allPts(),800);
-    const sr=safeRoute(A,B,[d[0],s2[0]]).catch(e=>{console.error(e);return null});elevInto(fast,d[0]);elevInto(scen,s2[0]);
+    const sr=safeRoute(A,B,[d[0],s2[0]]).catch(e=>{console.error(e);return null});elevInto(fast,d[0]);
     const[o2,...xs]=await c.rest;if(tok!==lrTok)return;
     const all=[d[0],s2[0]],key=r=>Math.round(r.distance/25)+'_'+Math.round(r.duration/20),seen=all.map(key);
     [...d.slice(1,2),...o2.slice(0,1),...xs.map(x=>x[0]).filter(Boolean)].forEach(r=>{if(!seen.includes(key(r))&&r.distance<d[0].distance*1.8+2000&&all.length<6){seen.push(key(r));all.push(r)}});
@@ -1487,10 +1490,10 @@ async function loadReal(fit){
     const note=(n,t)=>{const e=$('#roadProg');if(e)e.textContent=`Reading OpenStreetMap roads: tile ${n} of ${t}`};
     try{ann=await annotate(all,note)}catch(e){osmErr=(e&&e.message)||'blocked';console.error(e)}
     if(tok!==lrTok)return;
-    let idx=0,safe,bal=null,bi=-1;
-    if(ann){applyAnn(fast,ann,0);applyAnn(scen,ann,1);let bs=-1e9;
+    let idx=0,safe,bal=null,bi=-1,scenicIdx=1;
+    if(ann){applyAnn(fast,ann,0);let scenicBest=-Infinity,scenicParkMatched=false;all.forEach((rt,i)=>{const T={km:rt.distance/1000};derive(T,ann.att[i]);const mins=Math.max(1,Math.round(rt.duration/60)),parkMatch=!!(sp.p&&rt.geometry.coordinates.some(([lo,la])=>hav([la,lo],[sp.p.lat,sp.p.lng])<80)),score=T.greenwayPct*1.4+T.safety*.38+Math.max(T.surfaceCoverage,T.smoothnessCoverage)*.08+(parkMatch?18:0)-Math.max(0,mins-fast.mins)*.55-(i===0?24:0);if(score>scenicBest){scenicBest=score;scenicIdx=i;scenicParkMatched=parkMatch}});const scenicCandidate=mkReal('scenic',all[scenicIdx],A,B,sp,scenicIdx);scenicCandidate.park=scenicParkMatched?sp.p:null;applyAnn(scenicCandidate,ann,scenicIdx);Object.assign(scen,scenicCandidate);elevInto(scen,all[scenicIdx]);let bs=-1e9;
       all.forEach((rt,i)=>{const T={km:rt.distance/1000};derive(T,ann.att[i]);const m=Math.max(1,Math.round(rt.duration/60));if(i>0&&m>fast.mins*1.8+12)return;const sc=T.safety-Math.max(0,m-fast.mins)*.4;if(sc>bs){bs=sc;idx=i}});
-      safe=mkReal('safest',all[idx],A,B,sp,idx);applyAnn(safe,ann,idx);if(idx===0)safe.elev=fast.elev,safe.gain=fast.gain;if(idx===1)safe.elev=scen.elev,safe.gain=scen.gain;
+      safe=mkReal('safest',all[idx],A,B,sp,idx);applyAnn(safe,ann,idx);if(idx===0)safe.elev=fast.elev,safe.gain=fast.gain;
       if(idx>1){const info=all.map((rt,i)=>{const T={km:rt.distance/1000};derive(T,ann.att[i]);return{i,s:T.safety,m:Math.max(1,Math.round(rt.duration/60))}}),sI=info[idx],fI=info[0],ms=(sI.s+fI.s)/2,mm=(sI.m+fI.m)/2,ds=Math.max(8,Math.abs(sI.s-fI.s)),dm=Math.max(2,Math.abs(sI.m-fI.m));let bsc=1e9;
         info.forEach(x=>{if(x.i<2||x.i===idx)return;if(x.s<Math.min(fI.s,sI.s)-2||x.s>Math.max(fI.s,sI.s)+2||x.m<Math.min(fI.m,sI.m)-1||x.m>Math.max(fI.m,sI.m)+1)return;const sc=((x.s-ms)/ds)**2+((x.m-mm)/dm)**2;if(sc<bsc){bsc=sc;bi=x.i}});
         if(bi>=0){bal=mkReal('balanced',all[bi],A,B,sp,bi);applyAnn(bal,ann,bi)}}
@@ -1498,24 +1501,27 @@ async function loadReal(fit){
       // found no perfect midpoint, use the best available OSM alternative and
       // keep it as its own scored route card rather than hiding the option.
       if(!bal){const fallback=all.length>2&&idx!==2?2:1;if(all[fallback]){bi=fallback;bal=mkReal('balanced',all[bi],A,B,sp,bi);applyAnn(bal,ann,bi)}}}
-    else{idx=all.length>2?2:0;safe=mkReal('safest',all[idx],A,B,sp,idx);Object.assign(safe,{noOsm:true,osmErr,name:'Unverified alternative'})}
+    else{idx=all.length>2?2:0;safe=mkReal('safest',all[idx],A,B,sp,idx);Object.assign(safe,{noOsm:true,osmErr,name:'Unverified alternative'});const fallbackIndex=all.length>1?1:0;bal=mkReal('balanced',all[fallbackIndex],A,B,sp,fallbackIndex);Object.assign(bal,{noOsm:true,osmErr,name:'Unverified balanced alternative'});scen.noOsm=true;scen.osmErr=osmErr;elevInto(bal,all[fallbackIndex]);elevInto(scen,s2[0])}
     state.routes=[fast,...(bal?[bal]:[]),safe,scen];state.routes.forEach(r=>r.delta=r.mins-fast.mins);
     state.noAnim=true;renderCards();drawRoutes();state.noAnim=false;typeInsight();
-    if(idx>1)elevInto(safe,all[idx]);if(bal)elevInto(bal,all[bi]);if(fit&&idx>1)fitView(allPts(),700);
+    if(idx>0)elevInto(safe,all[idx]);if(bal)elevInto(bal,all[bi]);if(fit&&idx>1)fitView(allPts(),700);
     if(!ann)toast('Routes loaded, but road data failed: '+osmErr,'warn');
     else toast(idx===0?'Fastest is already the safest route found':`Scored ${ann.tiles.ways.toLocaleString()} OpenStreetMap roads`,'ok')}
   catch(e){if(tok===lrTok){console.error(e);const m=location.protocol==='file:'?'You opened the file directly. Use your https link for the real map.':'Could not load routes. Step: '+lrStep+' ('+((e&&e.message)||'blocked or timed out')+').';state.loading='';state.fail=m;renderCards();showErr(m)}}}
 function showErr(m){const e=$('#err');e.hidden=false;e.innerHTML=`<div class="flex items-start gap-2 p-2.5 text-[12px] leading-snug text-rose-200">${ic('alert','mt-0.5 h-4 w-4')}<span class="flex-1">${esc(m)}</span><button class="btn-ghost !py-1" data-act="retry">Retry</button></div>`}
 function roadsPanel(r){
-  if(!r.roads)return `<div class="mt-3 rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 text-[11.5px] leading-snug text-slate-400">Speed limits need a connection to OpenStreetMap. Nothing is estimated or made up.</div>`;
-  return `<div class="mt-3"><div class="eyebrow mb-1">Roads on this route · ${r.tiles?r.tiles.ways.toLocaleString()+' OSM roads read':'OpenStreetMap'}</div><div class="scroll-thin max-h-44 divide-y divide-slate-800 overflow-y-auto">${r.roads.slice(0,40).map(x=>`<div class="flex items-center gap-2 py-1.5 text-[12px]"><span class="min-w-0 flex-1 truncate font-semibold text-slate-100">${esc(x.name)}</span><span class="text-[10.5px] text-slate-500">${x.lanes>1?x.lanes+' lanes · ':''}${x.km.toFixed(1)} km</span><span class="shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold ${x.ms!=null?(x.inf?'border-slate-600 border-dashed text-amber-200/80':'border-amber-400/50 text-amber-200'):'border-slate-700 text-slate-500'}">${x.ms!=null?(x.inf?'~':'')+x.ms+' km/h':'path'}</span></div>`).join('')}</div><p class="mt-1.5 text-[10.5px] leading-snug text-slate-500">Source: OpenStreetMap contributors. A "~" limit is estimated from road class because OSM has no maxspeed tag there. Lane count and class stand in for traffic volume; there is no live traffic data.</p></div>`}
-function safeBadges(r){if(!r.real)return safeBadge('alert','Demo geometry: no real limits offline');
- const t=todF();
- return safeBadge(r.majorPct>=30?'alert':'car',`${r.majorPct}% on major roads with no protected lane`+(r.bridgePct?` · ${r.bridgePct}% on flyovers or bridges`:''))
-  +(r.hotRoads&&r.hotRoads.length?safeBadge('alert','Danger stretches (red on map): '+r.hotRoads.slice(0,3).join(', ')):'')
-  +safeBadge('gauge',`${r.slowPct}% is 40 km/h or less (posted, or estimated from road class)`)+safeBadge('bike',`${r.lanePct}% has a protected bike lane or path`)
-  +safeBadge('traffic',t>1?'Rush hour modelled: traffic volume scaled up':t<1?'Night modelled: lighter traffic':'Daytime traffic modelled from road class and lanes')
-  +(r.unmatched>25?safeBadge('alert',`${r.unmatched}% could not be matched to OSM roads, so confidence is lower`):'')}
+  if(!r.roads)return `<div class="mt-3 rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 text-[11.5px] leading-snug text-slate-400">No road tags were matched for this route, so its safety score is not verified.</div>`;
+  const match=r.tiles?.match==='exact-node-pairs'?'exact OSM node-pair match':'nearby OSM geometry match';
+  return `<div class="mt-3"><div class="eyebrow mb-1">Road evidence · ${match} · ${r.tiles?r.tiles.ways.toLocaleString()+' OSM ways':'OpenStreetMap'}</div><div class="scroll-thin max-h-44 divide-y divide-slate-800 overflow-y-auto">${r.roads.slice(0,40).map(x=>`<div class="flex items-center gap-2 py-1.5 text-[12px]"><span class="min-w-0 flex-1 truncate font-semibold text-slate-100">${esc(x.name)}</span><span class="text-[10.5px] text-slate-500">${x.lanes>1?(x.lanesInf?'~':'')+x.lanes+' lanes · ':''}${x.km.toFixed(1)} km${x.surface?' · '+esc(x.surface):''}${x.smoothness?' · '+esc(x.smoothness):''}</span><span class="shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold ${x.ms!=null?(x.inf?'border-slate-600 border-dashed text-amber-200/80':'border-amber-400/50 text-amber-200'):'border-slate-700 text-slate-500'}">${x.ms!=null?(x.inf?'~':'')+x.ms+' km/h':'speed untagged'}</span></div>`).join('')}</div><p class="mt-1.5 text-[10.5px] leading-snug text-slate-500">Source: OpenStreetMap contributors. Tilded speeds and lane counts are estimates where tags are missing. Surface and smoothness appear only when mapped. No live traffic or crash-history feed is available; this score is route-tag evidence, not a safety guarantee.</p></div>`}
+function safeBadges(r){if(!r.real)return safeBadge('alert','Demo geometry: no real road tags');
+ return safeBadge(r.majorPct>=30?'alert':'car',`${r.majorPct}% on major roads without a mapped protected facility`+(r.bridgePct?` · ${r.bridgePct}% on flyovers or bridges`:''))
+  +(r.hotRoads&&r.hotRoads.length?safeBadge('alert','Higher-stress stretches (red on map): '+r.hotRoads.slice(0,3).join(', ')):'')
+  +safeBadge('gauge',`${r.slowPct}% at 40 km/h or less (tagged or estimated by road class)`)+safeBadge('bike',`${r.lanePct}% on a mapped protected bike facility`)
+  +safeBadge('route',`${r.greenwayPct||0}% on mapped paths/cycleways`)
+  +safeBadge('traffic','No live traffic feed; road class and tagged lanes are exposure proxies')
+  +safeBadge('map',`Surface tags on ${r.surfaceCoverage||0}% · smoothness tags on ${r.smoothnessCoverage||0}% of sampled segments`)
+  +(r.conditionalPct?safeBadge('alert',`${r.conditionalPct}% of sampled ways have conditional access tags; check signs and local restrictions`):'')
+  +(r.unmatched>25?safeBadge('alert',`${r.unmatched}% of sampled route segments could not be matched to OSM road ways`):'')}
 
 /* ---- start dialog + live mode ---- */
 function chooseMode(id){const r=state.routes.find(x=>x.id===id);if(!r)return;
