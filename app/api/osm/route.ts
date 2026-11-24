@@ -14,13 +14,18 @@ const ROAD_TAGS = [
   "bridge", "motorroad", "expressway", "junction", "segregated", "surface",
   "smoothness", "tracktype", "lit",
 ]
-const BANGKOK = { south: 13.4, west: 100.3, north: 14.0, east: 100.98 }
+const BANGKOK = { south: 13.35, west: 100.25, north: 14.05, east: 101.03 }
 type OverpassElement = { type?: string; id?: number; nodes?: number[]; tags?: Record<string, unknown>; geometry?: Array<{ lat?: number; lon?: number }> }
 type OverpassResponse = { elements: OverpassElement[] }
 
 function coordinate(params: URLSearchParams, key: string) {
   const value = Number(params.get(key))
   return Number.isFinite(value) ? value : null
+}
+
+function validBounds(south: number, west: number, north: number, east: number, maxSpan: number) {
+  return south >= BANGKOK.south && west >= BANGKOK.west && north <= BANGKOK.north && east <= BANGKOK.east &&
+    south < north && west < east && north - south <= maxSpan && east - west <= maxSpan
 }
 
 async function fetchOverpass(query: string): Promise<OverpassResponse> {
@@ -76,74 +81,24 @@ export async function GET(request: Request) {
   const north = coordinate(params, "north")
   const east = coordinate(params, "east")
 
-  if (
-    south === null || west === null || north === null || east === null ||
-    south < BANGKOK.south || west < BANGKOK.west ||
-    north > BANGKOK.north || east > BANGKOK.east ||
-    south >= north || west >= east ||
-    north - south > 0.012 || east - west > 0.012
-  ) {
+  if (south === null || west === null || north === null || east === null || !validBounds(south, west, north, east, 0.012)) {
     return NextResponse.json({ error: "Invalid Bangkok road-data tile." }, { status: 400 })
   }
 
   const bbox = [south, west, north, east].map((value) => value.toFixed(5)).join(",")
   const query = `[out:json][timeout:5];way["highway"]["highway"!~"^(steps|corridor|platform|proposed|construction|elevator|raceway|bus_guideway|bridleway)$"](${bbox});out tags geom qt;`
-  const body = `data=${encodeURIComponent(query)}`
-
   try {
-    let winnerChosen = false
-    const controllers: AbortController[] = []
-    const requests = OVERPASS_ENDPOINTS.slice(0, 3).map(async (endpoint, index) => {
-      if (index) await new Promise((resolve) => setTimeout(resolve, index * 1200))
-      if (winnerChosen) throw new Error("Another OSM mirror responded first")
-      const controller = new AbortController()
-      controllers.push(controller)
-      const timeout = setTimeout(() => controller.abort(), 6500)
-      try {
-        const response = await fetch(endpoint, {
-          method: "POST",
-          headers: {
-            accept: "application/json",
-            "content-type": "application/x-www-form-urlencoded",
-            "user-agent": "RideRouter/1.0 (Bangkok cycling road-tag lookup)",
-          },
-          body,
-          cache: "no-store",
-          signal: controller.signal,
-        })
-        if (!response.ok) throw new Error(`OSM provider returned ${response.status}`)
-        const result = await response.json()
-        if (!Array.isArray(result?.elements)) throw new Error("OSM provider returned invalid data")
-        winnerChosen = true
-        return result
-      } finally {
-        clearTimeout(timeout)
-      }
-    })
-    let payload
-    try {
-      payload = await Promise.any(requests)
-    } finally {
-      controllers.forEach((controller) => controller.abort())
-    }
-
+    const payload = await fetchOverpass(query)
     const elements = payload.elements
-      .filter(
-        (element: { type?: string; geometry?: unknown[]; tags?: Record<string, unknown> }) =>
-          element.type === "way" && Array.isArray(element.geometry) && element.geometry.length > 1,
-      )
+      .filter((element) => element.type === "way" && element.geometry?.length && element.geometry.length > 1)
       .slice(0, 12000)
-      .map((element: { id?: number; geometry: Array<{ lat?: number; lon?: number }>; tags?: Record<string, unknown> }) => ({
+      .map((element) => ({
         id: element.id,
-        tags: Object.fromEntries(
-          Object.entries(element.tags ?? {}).filter(
-            ([key, value]) => ROAD_TAGS.includes(key) && typeof value === "string" && value.length <= 160,
-          ),
-        ),
-        geometry: element.geometry
-          .filter(
-            (point): point is { lat: number; lon: number } =>
-              Number.isFinite(point.lat) && Number.isFinite(point.lon),
+        tags: selectRoadTags(element.tags),
+        geometry: (element.geometry ?? [])
+          .filter((point): point is { lat: number; lon: number } =>
+            typeof point.lat === "number" && Number.isFinite(point.lat) &&
+            typeof point.lon === "number" && Number.isFinite(point.lon),
           )
           .map((point) => ({ lat: point.lat, lon: point.lon })),
       }))
@@ -154,6 +109,51 @@ export async function GET(request: Request) {
     )
   } catch {
     return NextResponse.json({ error: "OpenStreetMap road-tag servers are unavailable." }, { status: 503 })
+  }
+}
+
+export async function POST(request: Request) {
+  const contentLength = Number(request.headers.get("content-length") || 0)
+  if (contentLength > 80000) return NextResponse.json({ error: "Node list is too large." }, { status: 413 })
+
+  let body: { nodes?: unknown; bbox?: unknown }
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: "Expected a JSON node list." }, { status: 400 })
+  }
+
+  if (!Array.isArray(body.nodes) || body.nodes.length < 3 || body.nodes.length > 4000) {
+    return NextResponse.json({ error: "Invalid OSM route-node list." }, { status: 400 })
+  }
+  const nodes = [...new Set(body.nodes)]
+  if (!nodes.every((node): node is number => Number.isSafeInteger(node) && node > 0)) {
+    return NextResponse.json({ error: "OSM node IDs must be positive integers." }, { status: 400 })
+  }
+  if (!Array.isArray(body.bbox) || body.bbox.length !== 4 || !body.bbox.every((value) => typeof value === "number" && Number.isFinite(value))) {
+    return NextResponse.json({ error: "A route bounding box is required." }, { status: 400 })
+  }
+  const [south, west, north, east] = body.bbox as number[]
+  if (!validBounds(south, west, north, east, 0.55)) {
+    return NextResponse.json({ error: "Route node bounds must be within Bangkok." }, { status: 400 })
+  }
+
+  const bbox = [south, west, north, east].map((value) => value.toFixed(5)).join(",")
+  const query = `[out:json][timeout:25];node(id:${nodes.join(",")})->.route_nodes;way(bn.route_nodes)["highway"]["highway"!~"^(steps|corridor|platform|proposed|construction|elevator|raceway|bus_guideway|bridleway)$"](${bbox});out body;`
+  try {
+    const payload = await fetchOverpass(query)
+    const elements = payload.elements
+      .filter((element): element is OverpassElement & { nodes: number[] } =>
+        element.type === "way" && Array.isArray(element.nodes),
+      )
+      .slice(0, 12000)
+      .map((element) => ({ type: "way", id: element.id, nodes: element.nodes, tags: selectRoadTags(element.tags) }))
+    return NextResponse.json(
+      { elements },
+      { headers: { "cache-control": "public, s-maxage=3600, stale-while-revalidate=86400" } },
+    )
+  } catch {
+    return NextResponse.json({ error: "OpenStreetMap route-node data is unavailable." }, { status: 503 })
   }
 }
 
