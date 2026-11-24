@@ -394,6 +394,7 @@ bot:'<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4M9 14h.01M
 spark:'<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/>',
 left:'<path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
 right:'<path d="m15 14 5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/>',
+uturn:'<path d="M17 21v-5a5 5 0 0 0-5-5H6"/><path d="m10 15-4-4 4-4"/>',
 straight:'<path d="m5 12 7-7 7 7M12 19V5"/>',
 flag:'<path d="M4 22V4M4 4h13l-2 4 2 4H4"/>',
 star:'<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1L12 2Z"/>',
@@ -531,13 +532,17 @@ function makeRoute(kind,A,B,sp){
 function pointAt(R,s){s=clamp(s,0,R.len);let lo=0,hi=R.cum.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(R.cum[m]<=s)lo=m;else hi=m}
   const a=R.pts[lo],b=R.pts[hi],seg=R.cum[hi]-R.cum[lo]||1,t=(s-R.cum[lo])/seg;return{x:lerp(a[0],b[0],t),y:lerp(a[1],b[1],t),ang:Math.atan2(b[0]-a[0],-(b[1]-a[1]))*180/Math.PI}}
 function makeTrace(R,seed){const rr=rng(seed^0x9e37),N=240,out=[];for(let i=0;i<N;i++){const t=i/(N-1),g=Math.abs((rr()+rr()+rr()-1.5)/1.5);let a=R.rough*(.3+g*1.1);for(const h of R.holes){const d=(t-h.t)/.006;a+=h.peak*Math.exp(-d*d)}out.push(+a.toFixed(2))}return out}
+function cleanManeuvers(rows){rows.sort((a,b)=>a.s-b.s);const clean=[],isTurn=d=>d==='left'||d==='right',roadName=m=>String(m.place?.n||'').trim().toLowerCase(),isNamed=n=>!!n&&!/^(the path|path|unnamed|unknown)$/.test(n);for(const step of rows){const prev=clean[clean.length-1];if(!prev){clean.push(step);continue}const gap=Math.max(0,step.s-prev.s),a=roadName(prev),b=roadName(step),sameRoad=isNamed(a)&&a===b;
+  if(sameRoad&&gap<=4&&isTurn(prev.dir)&&isTurn(step.dir)&&prev.dir!==step.dir){clean[clean.length-1]={...step,dir:'uturn',text:`Make a U-turn onto ${step.place.n}`};continue}
+  if(step.dir==='uturn'&&sameRoad&&gap<=5&&isTurn(prev.dir)){clean.pop()}
+  else if(prev.dir==='uturn'&&sameRoad&&gap<=3&&isTurn(step.dir))continue;
+  const last=clean[clean.length-1],lastName=roadName(last?.place),sameRoadOrBothUnmapped=(isNamed(lastName)&&lastName===b)||(!isNamed(lastName)&&!isNamed(b));if(last&&sameRoadOrBothUnmapped&&Math.abs(step.s-last.s)<=1.5&&step.dir===last.dir&&step.text===last.text)continue;clean.push(step)}return clean}
 function buildMan(R,wps,parkIdx){
   const out=[],nearIdx=pt=>{let bi=0,bd=1e12;for(let i=0;i<R.pts.length;i++){const d=Math.hypot(R.pts[i][0]-pt[0],R.pts[i][1]-pt[1]);if(d<bd){bd=d;bi=i}}return R.cum[bi]};
   const h0=pointAt(R,Math.min(16,R.len/3)),comp=['north','north-east','east','south-east','south','south-west','west','north-west'][Math.round(((h0.ang+360)%360)/45)%8];
   const ahead=pointAt(R,Math.min(R.len*.3,34)),np=nearestPoi(ahead.x,ahead.y);
   out.push({s:0,dir:'start',text:`Head ${comp} toward ${np.n}`,place:np});
   if(R.id==='scenic'&&parkIdx>0&&R.park)out.push({s:nearIdx(wps[parkIdx]),dir:'park',text:`Ride through the ${R.park.n} greenway`,place:R.park});
-  // turns read off the smoothed path: take the sharpest point of each bend
   const cand=[];let run=null;
   for(let s=9;s<=R.len-9;s+=1.5){
     const a=pointAt(R,s-9),b=pointAt(R,s),c=pointAt(R,s+9),v1=[b.x-a.x,b.y-a.y],v2=[c.x-b.x,c.y-b.y];
@@ -546,9 +551,9 @@ function buildMan(R,wps,parkIdx){
     else if(run){cand.push(run);run=null}
   }
   if(run)cand.push(run);
-  for(const c of cand){if(out.some(m=>Math.abs(m.s-c.s)<10)||c.s>R.len-8)continue;const P=pointAt(R,c.s),place=nearestPoi(P.x,P.y),dir=c.ang>0?'right':'left';out.push({s:c.s,dir,text:`${Math.abs(c.ang)<50?'Bear':'Turn'} ${dir} near ${place.n}`,place})}
+  for(const c of cand){if(out.some(m=>Math.abs(m.s-c.s)<10)||c.s>R.len-8)continue;const P=pointAt(R,c.s),place=nearestPoi(P.x,P.y),uturn=Math.abs(c.ang)>=155,dir=uturn?'uturn':c.ang>0?'right':'left';out.push({s:c.s,dir,text:uturn?`Make a U-turn near ${place.n}`:`${Math.abs(c.ang)<50?'Bear':'Turn'} ${dir} near ${place.n}`,place})}
   out.push({s:R.len,dir:'end',text:`Arrive at ${R.B.n}`,place:R.B});
-  out.sort((x,y)=>x.s-y.s);return out;
+  return cleanManeuvers(out);
 }
 function buildRoutes(){
   const A=endpoint(state.A),B=endpoint(state.B);if(!A||!B)return;
@@ -851,10 +856,10 @@ const Voice={async say(text,force){
   try{if(!('speechSynthesis' in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text),th=state.lang==='th';u.lang=th?'th-TH':'en-US';
     const v=voices.find(v=>v.lang.toLowerCase().replace('_','-').startsWith(th?'th':'en'));if(v)u.voice=v;u.rate=.98;u.volume=1;speechSynthesis.speak(u)}catch(e){}
 }};
-const THDIR={left:'เลี้ยวซ้าย',right:'เลี้ยวขวา',park:'ปั่นผ่านเส้นทางสีเขียว',end:'ถึงที่หมายแล้ว',start:'เริ่มปั่นได้เลย'};
+const THDIR={left:'เลี้ยวซ้าย',right:'เลี้ยวขวา',uturn:'กลับรถ',park:'ปั่นผ่านเส้นทางสีเขียว',end:'ถึงที่หมายแล้ว',start:'เริ่มปั่นได้เลย'};
 function speakMan(m,dist,lead){
   const th=state.lang==='th',meters=lead&&dist>.37?400:Math.max(50,Math.round(dist*1000/50)*50);warmVoice(m);
-  if(th){const pl=m.place&&m.place.th?` ใกล้${m.place.th}`:'';Voice.say(`${lead?`อีก ${meters} เมตร `:''}${THDIR[m.dir]||''}${m.dir==='left'||m.dir==='right'||m.dir==='park'?pl:''}`)}
+  if(th){const pl=m.place&&m.place.th?` ใกล้${m.place.th}`:'';Voice.say(`${lead?`อีก ${meters} เมตร `:''}${THDIR[m.dir]||''}${m.dir==='left'||m.dir==='right'||m.dir==='uturn'||m.dir==='park'?pl:''}`)}
   else Voice.say(lead?`In ${meters} metres, ${m.text.charAt(0).toLowerCase()+m.text.slice(1)}`:m.text);
 }
 function toast(msg,type='info'){
@@ -1081,7 +1086,7 @@ function startPhoneRide(){const R=state.routes[0];if(!R)return;$('#phoneStart').
   Voice.say(state.lang==='th'?'เริ่มนำทางแล้ว หน้าจอจะพยายามเปิดค้างไว้':'Live navigation started. RideRouter will try to keep this screen awake.',true);
   setTimeout(()=>{if(ride&&!dimOn)toggleDim(true)},20000)}
 let ride=null;
-const DIRICON={start:'straight',left:'left',right:'right',park:'leaf',end:'flag'};
+const DIRICON={start:'straight',left:'left',right:'right',uturn:'left',park:'leaf',end:'flag'};
 function startRide(id,mode='demo'){
   const r=state.routes.find(x=>x.id===id);if(!r)return;
   if(state.tab!=='map')setTab('map');
@@ -1278,10 +1283,11 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='selA
 /* ---- real routing: bike router + OpenStreetMap road tags + elevation ---- */
 const BIKE='https://routing.openstreetmap.de/routed-bike/route/v1/driving/',llq=(...p)=>p.map(a=>a[1].toFixed(5)+','+a[0].toFixed(5)).join(';');
 let annOK=true;
+function routeManeuverPenalty(route){let penalty=0,walked=0,lastTurn=null;for(const leg of route.legs||[])for(const step of leg.steps||[]){const m=step.maneuver||{},mod=m.modifier||'',dir=/uturn/.test(mod)||m.type==='uturn'?'uturn':/left/.test(mod)?'left':/right/.test(mod)?'right':null,name=(step.name||'').trim().toLowerCase();if(dir==='uturn')penalty+=walked<250?240:90;else if(lastTurn&&dir&&dir!==lastTurn.dir&&name&&name===lastTurn.name&&walked-lastTurn.at<=55)penalty+=180;if(dir)lastTurn={dir,name,at:walked};walked+=Number(step.distance)||0}return penalty}
 async function osrm(p,alt){
   const q=BIKE+llq(...p)+'?overview=full&geometries=geojson&steps=true&alternatives='+(alt?'true':'false');let j;
   if(annOK){try{j=await jf(q+'&annotations=nodes,distance')}catch(e){if(/^400$/.test((e&&e.message)||''))annOK=false;j=await jf(q)}}else j=await jf(q);
-  if(!j.routes||!j.routes.length)throw new Error('no route');return j.routes}
+  if(!j.routes||!j.routes.length)throw new Error('no route');return j.routes.slice().sort((a,b)=>(a.duration+routeManeuverPenalty(a))-(b.duration+routeManeuverPenalty(b)))}
 function sample(r,gap=100){const P=r.geometry.coordinates.map(([lo,la])=>[la,lo]),o=[P[0]];let a=0;for(let i=1;i<P.length;i++){a+=kmBetween(P[i-1][0],P[i-1][1],P[i][0],P[i][1])*1000;if(a>=gap){o.push(P[i]);a=0}}o.push(P[P.length-1]);return o}
 const MIRRORS=['https://overpass-api.de/api/interpreter','https://lz4.overpass-api.de/api/interpreter','https://z.overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.openstreetmap.fr/api/interpreter'];
 /* OSM road class and tagged lane count are exposure proxies, not observed traffic. */
@@ -1399,7 +1405,7 @@ async function safeRoute(A,B,rts){
     if(prev[t]<0&&s!==t)return Promise.resolve(null);
     const path=[];for(let u=t;u>=0;u=prev[u])path.push(P[u]);path.reverse();
     const vias=[];let acc=0;for(let i=1;i<path.length-1;i++){acc+=hav(path[i-1],path[i]);if(acc>=450&&vias.length<80){vias.push(path[i]);acc=0}}
-    return osrm([[A.lat,A.lng],...vias,[B.lat,B.lng]],false).then(r=>r[0])};
+    const coords=[[A.lat,A.lng],...vias,[B.lat,B.lng]];return osrm(coords,true).then(r=>r[0]).catch(()=>osrm(coords,false).then(r=>r[0]))};
   const[safe,bal]=await Promise.all([run(8),run(2.2)].map(p=>p.catch(()=>null)));return{safe,bal}}
 async function pool(items,n,fn){const out=new Array(items.length);let i=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const k=i++;try{out[k]=await fn(items[k])}catch(e){out[k]=null}}}));return out}
 async function annotateTiles(rs,note){
@@ -1442,12 +1448,13 @@ function derive(R,att,pos){const n=att.length,acc=Array.from({length:12},()=>[0,
       else if(cur){cur.pts.push(P(i));cur=null}});
     R.hot=R.hot.filter(h=>h.pts.length>1);R.hotRoads=[...new Set(R.hot.map(h=>h.name))]}}
 function hotSvg(r){return(r.hot||[]).map(h=>`<path d="${pathD(h.pts)}" class="route-line" stroke="#fb7185" data-sw="6" opacity=".95" style="filter:drop-shadow(0 0 5px #fb7185);pointer-events:none"/>`).join('')}
-function manFrom(R,rt,B){const out=[],near=ll=>{const[x,y]=proj(ll[1],ll[0]);let bi=0,bd=1e12;for(let i=0;i<R.pts.length;i++){const d=Math.hypot(R.pts[i][0]-x,R.pts[i][1]-y);if(d<bd){bd=d;bi=i}}return R.cum[bi]};
-  rt.legs.forEach((leg,li)=>leg.steps.forEach(st=>{const m=st.maneuver,mod=m.modifier||'',nm=st.name||'the path';
+function manFrom(R,rt,B){const out=[];let cursor=0,lastS=0;const near=ll=>{const[x,y]=proj(ll[1],ll[0]);let bi=cursor,bd=1e12;for(let i=cursor;i<R.pts.length;i++){const d=Math.hypot(R.pts[i][0]-x,R.pts[i][1]-y);if(d<bd){bd=d;bi=i}}cursor=Math.max(cursor,bi);lastS=Math.max(lastS,R.cum[bi]);return lastS};
+  rt.legs.forEach((leg,li)=>leg.steps.forEach(st=>{const m=st.maneuver,mod=m.modifier||'',nm=st.name||'the path',roundabout=/roundabout|rotary/.test(m.type||''),uturn=m.type==='uturn'||/uturn/.test(mod);
     if((m.type==='arrive'&&li<rt.legs.length-1)||(m.type==='depart'&&li>0))return;
-    const dir=m.type==='depart'?'start':m.type==='arrive'?'end':/left/.test(mod)?'left':/right/.test(mod)?'right':/roundabout|rotary/.test(m.type)?'right':null;if(!dir)return;
-    out.push({s:dir==='end'?R.len:near(m.location),dir,text:dir==='start'?`Start on ${nm}`:dir==='end'?`Arrive at ${B.n}`:/roundabout|rotary/.test(m.type)?`Take the roundabout onto ${nm}`:`${/slight/.test(mod)?'Bear':'Turn'} ${dir} onto ${nm}`,place:{n:nm,th:nm}})}));
-  out.sort((a,b)=>a.s-b.s);return out}
+    const dir=m.type==='depart'?'start':m.type==='arrive'?'end':uturn?'uturn':/left/.test(mod)?'left':/right/.test(mod)?'right':roundabout?'right':null;if(!dir)return;
+    const text=dir==='start'?`Start on ${nm}`:dir==='end'?`Arrive at ${B.n}`:dir==='uturn'?`Make a U-turn${nm&&nm!=='the path'?' onto '+nm:''}`:roundabout?`Take the roundabout onto ${nm}`:`${/slight/.test(mod)?'Bear':'Turn'} ${dir} onto ${nm}`;
+    out.push({s:dir==='end'?R.len:near(m.location),dir,text,place:{n:nm,th:nm}})}));
+  return cleanManeuvers(out)}
 async function elevOf(rt){const c=rt.geometry.coordinates,n=Math.min(40,c.length),ix=Array.from({length:n},(_,i)=>Math.round(i*(c.length-1)/Math.max(n-1,1)));
   const j=await jf(`https://api.open-meteo.com/v1/elevation?latitude=${ix.map(i=>c[i][1].toFixed(4)).join(',')}&longitude=${ix.map(i=>c[i][0].toFixed(4)).join(',')}`);
   return j.elevation.map((e,i)=>({t:i/Math.max(n-1,1),e:+Math.max(0,e).toFixed(1)}))}
@@ -1491,10 +1498,10 @@ async function loadReal(fit){
     try{ann=await annotate(all,note)}catch(e){osmErr=(e&&e.message)||'blocked';console.error(e)}
     if(tok!==lrTok)return;
     let idx=0,safe,bal=null,bi=-1,scenicIdx=1;
-    if(ann){applyAnn(fast,ann,0);let scenicBest=-Infinity,scenicParkMatched=false;all.forEach((rt,i)=>{const T={km:rt.distance/1000};derive(T,ann.att[i]);const mins=Math.max(1,Math.round(rt.duration/60)),parkMatch=!!(sp.p&&rt.geometry.coordinates.some(([lo,la])=>hav([la,lo],[sp.p.lat,sp.p.lng])<80)),score=T.greenwayPct*1.4+T.safety*.38+Math.max(T.surfaceCoverage,T.smoothnessCoverage)*.08+(parkMatch?18:0)-Math.max(0,mins-fast.mins)*.55-(i===0?24:0);if(score>scenicBest){scenicBest=score;scenicIdx=i;scenicParkMatched=parkMatch}});const scenicCandidate=mkReal('scenic',all[scenicIdx],A,B,sp,scenicIdx);scenicCandidate.park=scenicParkMatched?sp.p:null;applyAnn(scenicCandidate,ann,scenicIdx);Object.assign(scen,scenicCandidate);elevInto(scen,all[scenicIdx]);let bs=-1e9;
-      all.forEach((rt,i)=>{const T={km:rt.distance/1000};derive(T,ann.att[i]);const m=Math.max(1,Math.round(rt.duration/60));if(i>0&&m>fast.mins*1.8+12)return;const sc=T.safety-Math.max(0,m-fast.mins)*.4;if(sc>bs){bs=sc;idx=i}});
+    if(ann){applyAnn(fast,ann,0);let scenicBest=-Infinity,scenicParkMatched=false;all.forEach((rt,i)=>{const T={km:rt.distance/1000};derive(T,ann.att[i]);const mins=Math.max(1,Math.round(rt.duration/60)),parkMatch=!!(sp.p&&rt.geometry.coordinates.some(([lo,la])=>hav([la,lo],[sp.p.lat,sp.p.lng])<80)),score=T.greenwayPct*1.4+T.safety*.38+Math.max(T.surfaceCoverage,T.smoothnessCoverage)*.08+(parkMatch?18:0)-Math.max(0,mins-fast.mins)*.55-routeManeuverPenalty(rt)*.2-(i===0?24:0);if(score>scenicBest){scenicBest=score;scenicIdx=i;scenicParkMatched=parkMatch}});const scenicCandidate=mkReal('scenic',all[scenicIdx],A,B,sp,scenicIdx);scenicCandidate.park=scenicParkMatched?sp.p:null;applyAnn(scenicCandidate,ann,scenicIdx);Object.assign(scen,scenicCandidate);elevInto(scen,all[scenicIdx]);let bs=-1e9;
+      all.forEach((rt,i)=>{const T={km:rt.distance/1000};derive(T,ann.att[i]);const m=Math.max(1,Math.round(rt.duration/60));if(i>0&&m>fast.mins*1.8+12)return;const sc=T.safety-Math.max(0,m-fast.mins)*.4-routeManeuverPenalty(rt)*.2;if(sc>bs){bs=sc;idx=i}});
       safe=mkReal('safest',all[idx],A,B,sp,idx);applyAnn(safe,ann,idx);if(idx===0)safe.elev=fast.elev,safe.gain=fast.gain;
-      if(idx>1){const info=all.map((rt,i)=>{const T={km:rt.distance/1000};derive(T,ann.att[i]);return{i,s:T.safety,m:Math.max(1,Math.round(rt.duration/60))}}),sI=info[idx],fI=info[0],ms=(sI.s+fI.s)/2,mm=(sI.m+fI.m)/2,ds=Math.max(8,Math.abs(sI.s-fI.s)),dm=Math.max(2,Math.abs(sI.m-fI.m));let bsc=1e9;
+      if(idx>1){const info=all.map((rt,i)=>{const T={km:rt.distance/1000};derive(T,ann.att[i]);return{i,s:T.safety-routeManeuverPenalty(rt)*.18,m:Math.max(1,Math.round(rt.duration/60))}}),sI=info[idx],fI=info[0],ms=(sI.s+fI.s)/2,mm=(sI.m+fI.m)/2,ds=Math.max(8,Math.abs(sI.s-fI.s)),dm=Math.max(2,Math.abs(sI.m-fI.m));let bsc=1e9;
         info.forEach(x=>{if(x.i<2||x.i===idx)return;if(x.s<Math.min(fI.s,sI.s)-2||x.s>Math.max(fI.s,sI.s)+2||x.m<Math.min(fI.m,sI.m)-1||x.m>Math.max(fI.m,sI.m)+1)return;const sc=((x.s-ms)/ds)**2+((x.m-mm)/dm)**2;if(sc<bsc){bsc=sc;bi=x.i}});
         if(bi>=0){bal=mkReal('balanced',all[bi],A,B,sp,bi);applyAnn(bal,ann,bi)}}
       // Never leave the user without the promised middle choice. If the scorer
