@@ -5,8 +5,11 @@
 .cmp-m{font-size:14px;font-weight:700;white-space:nowrap}.cmp-m small{font-size:10px;font-weight:600;color:#94a3b8;margin-left:1px}
 .cmp-s{font-size:11px;font-weight:700}.cmp-it i{position:absolute;top:4px;right:6px;font-style:normal;font-size:9px;color:#6ee7b7;font-weight:700}
 @media(min-width:1024px){.cmp{padding:.1rem .25rem .6rem 0}}
-body.phone header,body.phone #nav,body.phone #planner,body.phone #cards-wrap,body.phone #mapHint,body.phone #botBtn,body.phone #bot,body.phone #s-post,body.phone #s-coins,body.phone #s-info{display:none!important}
-body.phone .map-panel{left:0!important}body.phone #multGrp,body.phone #demoLbl,body.phone [data-act=skip]{display:none!important}
+body.phone header,body.phone #nav,body.phone #planner,body.phone #cards-wrap,body.phone #mapHint,body.phone #botBtn,body.phone #bot,body.phone #s-coins,body.phone #s-info,body.phone #safetyDock{display:none!important}
+  body.phone .map-panel{left:0!important}body.phone #multGrp,body.phone #demoLbl,body.phone [data-act=skip]{display:none!important}
+  body.phone #phoneTools{z-index:75!important;left:12px!important;right:12px!important;top:auto!important;bottom:calc(12px + env(safe-area-inset-bottom,0px));display:flex!important;gap:8px!important;padding:8px;border:1px solid rgba(148,163,184,.22);border-radius:20px;background:rgba(5,12,21,.88);backdrop-filter:blur(16px);box-shadow:0 14px 34px rgba(0,0,0,.4)}
+  body.phone #phoneTools button{flex:1;min-height:48px;margin:0!important;border-radius:14px!important;font-size:13px!important}
+  body.phone #hud>div:last-child{bottom:84px!important}
 #qrBox svg{width:100%;height:100%}
 </style></head><body>
 <title>RideRouter</title>
@@ -179,7 +182,7 @@ button{cursor:pointer;font:inherit;color:inherit}
   </div>
       <div class="min-w-0">
         <div class="font-display text-[22px] font-bold leading-none tracking-wide">RIDE<span class="text-emerald-400">ROUTER</span></div>
-        <div class="mt-0.5 truncate text-[11px] text-slate-400">Safe Rides, Special Moments</div>
+        <div class="mt-0.5 truncate text-[9px] tracking-tight text-slate-400 sm:text-[11px]">Safe Rides, Special Moments</div>
       </div>
     </div>
     <div class="ml-auto flex items-center gap-2">
@@ -457,10 +460,10 @@ const RDEF={
  fastest:{id:'fastest',name:'Fastest Direct',hex:'#38bdf8',speed:18,icon:'zap',rough:.62},
  scenic:{id:'scenic',name:'Scenic Greenway',hex:'#4ade80',speed:15.5,icon:'leaf',rough:.42},
  safest:{id:'safest',name:'Safest Streets',hex:'#fbbf24',speed:14,icon:'shield',rough:.36},
- balanced:{id:'balanced',name:'Balanced',hex:'#a78bfa',speed:16,icon:'route',rough:.45}
+ balanced:{id:'balanced',name:'Balanced · Fast + Safe',hex:'#a78bfa',speed:16.5,icon:'route',rough:.40}
 };
 const FIRSTRUN=store.get('coins',null)===null;if(FIRSTRUN)store.set('coins',400);
-const state={A:'benj',B:'ari',pin:null,routes:[],active:'scenic',tab:'map',
+const state={A:'benj',B:'ari',pin:null,routes:[],active:'fastest',tab:'map',
   coins:store.get('coins',400),streak:store.get('streak',4),lastRide:null,mult:store.get('mult',20),follow:false,
   voice:store.get('voice',true),sfx:store.get('sfx',true),lang:store.get('lang','en'),compact:false};
 const EXTRA={};const endpoint=id=>id==='pin'?state.pin:(poi(id)||EXTRA[id]);
@@ -840,13 +843,13 @@ let voices=[];const loadVoices=()=>{try{voices=speechSynthesis.getVoices()}catch
 if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
 const ELC=new Map();
 function elBlob(text){const lang=state.lang;const k=lang+'|'+text;let p=ELC.get(k);if(!p){p=fetch(CFG.ELEVEN_PROXY,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:text.slice(0,500),language:lang})}).then(r=>{if(!r.ok)throw new Error(r.status);return r.blob()}).then(b=>URL.createObjectURL(b));ELC.set(k,p);p.catch(()=>ELC.delete(k))}return p}
-async function eleven(text){if(!(CFG.ELEVEN_PROXY||CFG.ELEVEN_KEY)||!CFG.ELEVEN_LANGS.includes(state.lang))return false;try{const u=await elBlob(text);if(window.__ra)window.__ra.pause();try{speechSynthesis.cancel()}catch(e){}const a=window.__ra=new Audio(u);await a.play();return true}catch(e){return false}}
+async function eleven(text){if(!(CFG.ELEVEN_PROXY||CFG.ELEVEN_KEY)||!CFG.ELEVEN_LANGS.includes(state.lang))return false;try{const u=await elBlob(text);if(window.__ra)window.__ra.pause();try{speechSynthesis.cancel()}catch(e){}const a=window.__ra=new Audio(u);a.volume=1;a.preload='auto';try{const c=ac();if(c){const src=c.createMediaElementSource(a),boost=c.createGain(),comp=c.createDynamicsCompressor();boost.gain.value=1.35;comp.threshold.value=-20;comp.knee.value=12;comp.ratio.value=3;comp.attack.value=.004;comp.release.value=.18;src.connect(boost).connect(comp).connect(c.destination);if(c.state==='suspended')await c.resume()}}catch(e){}await a.play();return true}catch(e){return false}}
 /* generate the next few turn prompts ahead of time so they play with no delay */
 function warmVoice(from){if(!(CFG.ELEVEN_PROXY||CFG.ELEVEN_KEY)||!ride||state.lang!=='en')return;const M=ride.r.man,i=from?Math.max(0,M.indexOf(from)+1):0;M.slice(i,i+3).forEach(m=>{if(m.dir==='start'||m.dir==='end'&&0)return;elBlob(m.text).catch(()=>{});elBlob('In 400 metres, '+m.text.charAt(0).toLowerCase()+m.text.slice(1)).catch(()=>{})})}
 const Voice={async say(text,force){
   if(!state.voice&&!force)return;lastSaid=text;mutedUntil=Date.now()+text.length*75+1500;if(await eleven(text))return;
   try{if(!('speechSynthesis' in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text),th=state.lang==='th';u.lang=th?'th-TH':'en-US';
-    const v=voices.find(v=>v.lang.toLowerCase().replace('_','-').startsWith(th?'th':'en'));if(v)u.voice=v;u.rate=1.02;speechSynthesis.speak(u)}catch(e){}
+    const v=voices.find(v=>v.lang.toLowerCase().replace('_','-').startsWith(th?'th':'en'));if(v)u.voice=v;u.rate=.98;u.volume=1;speechSynthesis.speak(u)}catch(e){}
 }};
 const THDIR={left:'เลี้ยวซ้าย',right:'เลี้ยวขวา',park:'ปั่นผ่านเส้นทางสีเขียว',end:'ถึงที่หมายแล้ว',start:'เริ่มปั่นได้เลย'};
 function speakMan(m,dist,lead){
@@ -947,16 +950,17 @@ function renderPost(anim){
 /* ============================================================
    H) COINS + SPONSORED MARKETPLACE
    ============================================================ */
+const PICKUP_SHOP={id:'pickup_shop',n:'The 2nd Bike',th:'The 2nd Bike',lat:13.70596,lng:100.52901,address:'The Place 9, Chan 18/2 Alley, Bangkok',xy:proj(13.70596,100.52901),t:'shop',mapUrl:'https://www.google.com/maps/search/?api=1&query=13.70596,100.52901'};
 const PRODUCTS=[
- {id:'lights',cat:'lights',name:'Premium LED Bike Lights',price:850,desc:'USB-C rechargeable front and rear set. 600 lumens, six modes and rain-proof for monsoon rides.',specs:['600 lm','IPX6','USB-C'],vendor:'CycleSport Sukhumvit',ll:[13.7318,100.5598],art:'lights'},
- {id:'helmet',cat:'safety',name:'Carbon Fiber Helmet',price:4200,desc:'Ultralight 245 g shell with 21 vents for Bangkok heat, rear dial fit and a magnetic visor.',specs:['245 g','21 vents','Visor'],vendor:'Velo Station Ekkamai',ll:[13.7210,100.5860],art:'helmet'},
- {id:'lock',cat:'security',name:'Anti-Theft Bike Lock',price:1100,desc:'Hardened steel U-lock with a double-bolt shackle and a pick-resistant disc cylinder.',specs:['16 mm steel','Disc cylinder','1.4 kg'],vendor:'Lock & Roll Silom',ll:[13.7290,100.5330],art:'lock'},
- {id:'poncho',cat:'safety',name:'Hi-Vis Rain Poncho',price:600,desc:'Packable and reflective, with a vented back for the sudden downpours Bangkok is known for.',specs:['Reflective','Packable','Vented'],vendor:'Rainy Day Gear Siam',ll:[13.7450,100.5340],art:'poncho'},
- {id:'mount',cat:'gear',name:'Shock-Damped Phone Mount',price:480,desc:'Silicone grip clamp with a vibration damper, so your phone telemetry stays steady on rough streets.',specs:['Damped','One-hand','Fits 6.9"'],vendor:'Pedal Lab Ari',ll:[13.7790,100.5440],art:'mount'},
- {id:'bottle',cat:'gear',name:'Insulated Cooling Bottle',price:350,desc:'Keeps water cold for hours in 35°C heat and fits a standard bottle cage.',specs:['600 ml','Cage fit','Steel'],vendor:'Hydro Hub Thonglor',ll:[13.7250,100.5790],art:'bottle'}
+ {id:'lights',cat:'lights',name:'Premium LED Bike Lights',price:850,desc:'USB-C rechargeable front and rear set. 600 lumens, six modes and rain-proof for monsoon rides.',specs:['600 lm','IPX6','USB-C'],vendor:'The 2nd Bike',ll:[13.70596,100.52901],art:'lights'},
+ {id:'helmet',cat:'safety',name:'Carbon Fiber Helmet',price:4200,desc:'Ultralight 245 g shell with 21 vents for Bangkok heat, rear dial fit and a magnetic visor.',specs:['245 g','21 vents','Visor'],vendor:'The 2nd Bike',ll:[13.70596,100.52901],art:'helmet'},
+ {id:'lock',cat:'security',name:'Anti-Theft Bike Lock',price:1100,desc:'Hardened steel U-lock with a double-bolt shackle and a pick-resistant disc cylinder.',specs:['16 mm steel','Disc cylinder','1.4 kg'],vendor:'The 2nd Bike',ll:[13.70596,100.52901],art:'lock'},
+ {id:'poncho',cat:'safety',name:'Hi-Vis Rain Poncho',price:600,desc:'Packable and reflective, with a vented back for the sudden downpours Bangkok is known for.',specs:['Reflective','Packable','Vented'],vendor:'The 2nd Bike',ll:[13.70596,100.52901],art:'poncho'},
+ {id:'mount',cat:'gear',name:'Shock-Damped Phone Mount',price:480,desc:'Silicone grip clamp with a vibration damper, so your phone telemetry stays steady on rough streets.',specs:['Damped','One-hand','Fits 6.9"'],vendor:'The 2nd Bike',ll:[13.70596,100.52901],art:'mount'},
+ {id:'bottle',cat:'gear',name:'Insulated Cooling Bottle',price:350,desc:'Keeps water cold for hours in 35°C heat and fits a standard bottle cage.',specs:['600 ml','Cage fit','Steel'],vendor:'The 2nd Bike',ll:[13.70596,100.52901],art:'bottle'}
 ];
 let coinFilter='all';
-function vendorLine(p){const o=endpoint(state.A)||poi('benj'),d=kmBetween(o.lat,o.lng,p.ll[0],p.ll[1]),ph=d<.6?'right over there!':d<1.6?'a short ride':d<4?'worth the ride':'across town';return `📍 ${p.vendor} (${d.toFixed(1)} km away - ${ph})`}
+function vendorLine(){return `Pickup at ${PICKUP_SHOP.n} · ${PICKUP_SHOP.address}. Demo listing; call ahead to confirm stock.`}
 function productCard(p,i){
   const short=p.price-state.coins;
   return `<article class="gl-card rise flex flex-col overflow-hidden rounded-xl" data-cat="${p.cat}" style="--i:${i}">
@@ -968,8 +972,8 @@ function productCard(p,i){
    <p class="px-4 text-[12.5px] leading-snug text-slate-400">${p.desc}</p>
    <div class="flex flex-wrap gap-1.5 px-4 pt-3">${p.specs.map(s=>Badge(s,'secondary')).join('')}</div>
    <div class="mt-auto p-4 pt-4"><div class="mb-3 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2 text-[12px] font-medium leading-snug text-slate-300">${esc(vendorLine(p))}</div>
-    <button class="btn-neon" data-act="redeem" data-id="${p.id}">Redeem &amp; Add Delivery Address</button>
-    ${short>0?`<p class="mt-2 text-center text-[11px] text-slate-500">${fmt(short)} more coins needed. About ${Math.ceil(short/20)} km of riding.</p>`:''}</div></article>`;
+    <button class="btn-neon" data-act="redeem" data-id="${p.id}">Choose shop pickup</button>
+    ${short>0?`<p class="mt-2 text-center text-[11px] text-slate-500">${fmt(short)} more coins needed. About ${Math.ceil(short/2)} km of riding.</p>`:''}</div></article>`;
 }
 function renderCoins(anim){
   const el=$('#coins'),lvl=Math.floor(state.coins/1500)+1,prog=(state.coins%1500)/1500*100,L=state.lastRide;
@@ -982,50 +986,44 @@ function renderCoins(anim){
      <div class="mt-4 max-w-sm"><div class="mb-1.5 flex items-center justify-between text-[11.5px] font-semibold text-slate-400"><span>Level ${lvl} · Pathfinder</span><span class="font-mono">${fmt(state.coins%1500)} / 1,500</span></div><div class="h-2 overflow-hidden rounded-full bg-slate-800"><div class="meter h-full rounded-full" style="width:${Math.max(prog,3)}%;background:linear-gradient(90deg,#34d399,#3dff8f);box-shadow:0 0 12px #3dff8f"></div></div></div></div>
     <div class="grid gap-2.5 sm:grid-cols-3 lg:grid-cols-1">
      <div class="flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2.5">${ic('flame','h-5 w-5 text-amber-300')}<div><div class="text-[13px] font-bold">${state.streak}-day green streak</div><div class="text-[11px] text-slate-400">Ride tomorrow to keep it</div></div></div>
-     <div class="flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2.5">${ic('bike','h-5 w-5 text-emerald-300')}<div><div class="text-[13px] font-bold">+20 coins per km</div><div class="text-[11px] text-slate-400">${L&&!L.sample?`Last ride earned ${fmt(L.coins)}`:'Plus a smooth-surface bonus'}</div></div></div>
+     <div class="flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2.5">${ic('bike','h-5 w-5 text-emerald-300')}<div><div class="text-[13px] font-bold">+2 coins per km</div><div class="text-[11px] text-slate-400">${L&&!L.sample?`Last ride earned ${fmt(L.coins)}`:'Plus a smooth-surface bonus'}</div></div></div>
      <div class="flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2.5">${ic('check','h-5 w-5 text-sky-300')}<div><div class="text-[13px] font-bold">+25 per route survey</div><div class="text-[11px] text-slate-400">Confirm a route after each ride</div></div></div>
     </div></div></div>
-  <div class="${anim?'rise':''} mt-6 flex flex-wrap items-end justify-between gap-3" style="--i:1"><div><div class="eyebrow flex items-center gap-1.5">${ic('spark','h-3 w-3')}Sponsored marketplace</div><h2 class="font-display mt-1 text-[30px] font-bold leading-none tracking-wide">Gear from shops near your ride</h2></div>
+  <div class="${anim?'rise':''} mt-6 flex flex-wrap items-end justify-between gap-3" style="--i:1"><div><div class="eyebrow flex items-center gap-1.5">${ic('spark','h-3 w-3')}Sponsored marketplace</div><h2 class="font-display mt-1 text-[30px] font-bold leading-none tracking-wide">Gear for pickup on Chan Road</h2></div>
    <div class="scroll-thin flex gap-1.5 overflow-x-auto" role="tablist" aria-label="Filter products">${chips.map(([k,l])=>`<button class="btn-ghost !rounded-full !px-3.5 !py-1.5 ${coinFilter===k?'!border-emerald-400/70 !bg-emerald-400/15 !text-emerald-200':''}" data-act="filter" data-id="${k}" role="tab" aria-selected="${coinFilter===k}">${l}</button>`).join('')}</div></div>
   <div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">${PRODUCTS.filter(p=>coinFilter==='all'||p.cat===coinFilter).map((p,i)=>productCard(p,i+2)).join('')}</div>
-  <p class="mt-5 text-center text-[11px] text-slate-500">Partner shops and prices are demo content. Distances update from your start point.</p>`;
+  <p class="mt-5 text-center text-[11px] text-slate-500">The 2nd Bike is a real Chan Road pickup location. Product details/prices are demo listings; stock is not live—please call the shop before travelling.</p>`;
   countUp($('#bigCoins'),state.coins,anim?1200:1);
 }
-const DISTRICTS={'Pathum Wan':'10330','Watthana':'10110','Khlong Toei':'10110','Sathon':'10120','Bang Rak':'10500','Ratchathewi':'10400','Phaya Thai':'10400','Chatuchak':'10900','Din Daeng':'10400','Huai Khwang':'10310','Phra Khanong':'10260','Bang Kapi':'10240','Phra Nakhon':'10200','Dusit':'10300','Khlong San':'10600','Bang Kho Laem':'10120','Yan Nawa':'10120','Bang Sue':'10800','Lat Phrao':'10230','Suan Luang':'10250'};
 function openRedeem(id){
-  const p=PRODUCTS.find(x=>x.id===id);if(!p)return;const a=store.get('addr',{}),short=p.price-state.coins;
-  openModal(`<form id="redeemForm" data-id="${p.id}" novalidate>
-   <div class="flex items-start gap-3 border-b border-slate-800 p-4"><div class="thumb relative h-16 w-20 shrink-0 overflow-hidden rounded-lg border border-slate-800" style="background:#0a121e">${prodArt(p.art)}</div>
-    <div class="min-w-0 flex-1"><div class="eyebrow">Redeem</div><h3 class="font-display text-[22px] font-semibold leading-tight">${p.name}</h3><div class="mt-0.5 text-[12px] text-slate-400">${esc(p.vendor)}</div></div>
-    <button type="button" class="icon-btn !h-9 !w-9" data-act="closeModal" aria-label="Close">${ic('x','h-4 w-4')}</button></div>
-   <div class="flex flex-col gap-3 p-4">
-    ${short>0?`<div class="flex items-start gap-2.5 rounded-lg border border-rose-400/30 bg-rose-400/10 p-3 text-[12.5px] text-rose-100">${ic('alert','mt-0.5 h-4 w-4')}<span>You need <b>${fmt(short)}</bmore coins. A ride of about ${Math.ceil(short/20)} km earns that.</span></div>`:''}
-    <div class="grid grid-cols-2 gap-3"><label class="col-span-2 text-[12px] font-semibold text-slate-300">Full name<input class="field mt-1" name="name" autocomplete="name" value="${esc(a.name||'')}" placeholder="Somchai Jaidee" required></label>
-     <label class="col-span-2 text-[12px] font-semibold text-slate-300">Phone<input class="field mt-1" name="phone" inputmode="tel" autocomplete="tel" value="${esc(a.phone||'')}" placeholder="08x xxx xxxx" required></label>
-     <label class="col-span-2 text-[12px] font-semibold text-slate-300">Delivery address<input class="field mt-1" name="addr" autocomplete="street-address" value="${esc(a.addr||'')}" placeholder="Unit, building, soi, road" required></label>
-     <label class="text-[12px] font-semibold text-slate-300">District (Khet)<select class="gl-sel mt-1" name="district" id="distSel">${Object.keys(DISTRICTS).map(d=>`<option ${a.district===d?'selected':''}>${d}</option>`).join('')}</select></label>
-     <label class="text-[12px] font-semibold text-slate-300">Postal code<input class="field mt-1 font-mono" name="zip" id="zipIn" inputmode="numeric" maxlength="5" value="${esc(a.zip||DISTRICTS[a.district||'Pathum Wan'])}"></label></div>
-    <div id="redeemErr" class="hidden text-[12px] font-semibold text-rose-300"></div>
-    <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 text-[12.5px]"><div class="flex justify-between text-slate-300"><span>${p.name}</span><span class="font-mono font-bold">${fmt(p.price)}</span></div><div class="mt-1 flex justify-between text-slate-400"><span>Balance after redeeming</span><span class="font-mono ${short>0?'text-rose-300':'text-emerald-300'}">${short>0?'not enough coins':fmt(state.coins-p.price)}</span></div></div>
-    ${short>0?`<button type="button" class="btn-neon" data-act="goMap">${ic('bike','h-4 w-4')}Plan a ride to earn coins</button>`:`<button class="btn-neon" id="redeemBtn" type="submit">${ic('truck','h-4 w-4')}Confirm redeem · ${fmt(p.price)} Coins</button>`}
-   </div></form>`);
+  const p=PRODUCTS.find(x=>x.id===id);if(!p)return;const short=p.price-state.coins;
+  openModal(`<div class="border-b border-slate-800 p-4"><div class="eyebrow">Pickup confirmation</div><h3 class="font-display mt-1 text-[24px] font-bold leading-tight">${esc(p.name)}</h3><p class="mt-1 text-[13px] text-slate-400">This redemption is for <b class="text-slate-100">in-person pickup</b> at ${PICKUP_SHOP.n}, ${PICKUP_SHOP.address}. We will not ship it to you.</p></div>
+   <div class="flex flex-col gap-3 p-4"><div class="rounded-xl border border-emerald-400/25 bg-emerald-400/[.07] p-3 text-[12px] leading-relaxed text-slate-300"><b class="text-emerald-200">Real pickup location</b><br>${PICKUP_SHOP.n} · ${PICKUP_SHOP.address}<br><a class="mt-1 inline-block font-semibold text-emerald-300 underline" href="${PICKUP_SHOP.mapUrl}" target="_blank" rel="noreferrer">View shop on map</a><p class="mt-2 text-amber-200">This is a demo product listing. Live stock is not connected—please call the shop to confirm availability before travelling.</p></div>
+   <div class="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/60 p-3 text-[13px]"><span>${fmt(p.price)} coins</span><span class="${short>0?'text-rose-300':'text-emerald-300'}">${short>0?`${fmt(short)} more coins needed`:`Balance after: ${fmt(state.coins-p.price)}`}</span></div>
+   ${short>0?`<p class="text-[12px] text-rose-200">Ride to earn more coins, then return to redeem this item.</p>`:`<p class="text-[12px] text-slate-400">Confirm pickup, then choose whether to get a cycling route to the shop now or save it for later.</p>`}
+   <div class="grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Back</button>${short>0?`<button class="btn-neon" data-act="goMap">Earn coins</button>`:`<button class="btn-neon" data-act="pickup-confirm" data-id="${p.id}">Yes</button>`}</div></div>`);
 }
-function submitRedeem(form){
-  const p=PRODUCTS.find(x=>x.id===form.dataset.id),fd=new FormData(form),v=k=>String(fd.get(k)||'').trim(),err=$('#redeemErr');
-  if(!v('name')||!v('phone')||!v('addr')){err.textContent='Add your name, phone and delivery address to continue.';err.classList.remove('hidden');return}
-  if(!/^[0-9 +\-]{8,16}$/.test(v('phone'))){err.textContent='That phone number does not look right. Use digits only.';err.classList.remove('hidden');return}
-  if(state.coins<p.price)return;
-  const btn=$('#redeemBtn');btn.disabled=true;btn.innerHTML='<span class="dots"><i></i><i></i><i></i></span>Placing order';
-  store.set('addr',{name:v('name'),phone:v('phone'),addr:v('addr'),district:v('district'),zip:v('zip')});
-  setTimeout(()=>{
-    state.coins-=p.price;updateCoinUI();const oid='RR-'+Math.random().toString(36).slice(2,8).toUpperCase();
-    $('#modalBody').innerHTML=`<div class="flex flex-col items-center gap-3 p-7 text-center"><div class="pop grid h-16 w-16 place-items-center rounded-full bg-emerald-400/15 text-emerald-300" style="box-shadow:0 0 44px -6px rgba(52,211,153,.9)">${ic('check','h-8 w-8')}</div>
-     <h3 class="font-display text-3xl font-bold">Order placed</h3><p class="text-[13px] text-slate-400">${p.name} from ${esc(p.vendor)} is on its way to ${esc(v('district'))}, Bangkok.</p>
-     <div class="w-full rounded-lg border border-slate-800 bg-slate-900/60 p-3 text-left text-[12.5px]"><div class="flex justify-between"><span class="text-slate-400">Order</span><span class="font-mono font-bold">${oid}</span></div><div class="mt-1 flex justify-between"><span class="text-slate-400">Coins spent</span><span class="font-mono font-bold text-emerald-300">${fmt(p.price)}</span></div><div class="mt-1 flex justify-between"><span class="text-slate-400">New balance</span><span class="font-mono font-bold">${fmt(state.coins)}</span></div></div>
-     <button class="btn-neon mt-1" data-act="closeModal">Back to marketplace</button></div>`;
-    sfx.coin();confetti(120);renderCoins(false);toast(`Redeemed ${p.name}`,'ok');
-  },900);
+function showPickupTiming(id){
+ const p=PRODUCTS.find(x=>x.id===id);if(!p)return;
+ openModal(`<div class="p-5"><div class="eyebrow">Choose pickup timing</div><h3 class="font-display mt-1 text-[25px] font-bold">When do you want to go?</h3><p class="mt-2 text-[13px] leading-relaxed text-slate-300">${esc(p.name)} · ${PICKUP_SHOP.n}. This saves a pickup request on this device only; it does not reserve store inventory.</p><div class="mt-4 flex flex-col gap-2.5"><button class="choice" data-act="pickup-now" data-id="${p.id}"><span class="grid h-10 w-10 place-items-center rounded-lg bg-emerald-400/20 text-emerald-300">${ic('bike','h-5 w-5')}</span><span class="text-left"><b class="block">Pick up now</b><span class="text-[11.5px] text-slate-400">Get your current location and see bike routes to the shop.</span></span></button><button class="choice" data-act="pickup-later" data-id="${p.id}"><span class="grid h-10 w-10 place-items-center rounded-lg bg-sky-400/15 text-sky-300">${ic('clock','h-5 w-5')}</span><span class="text-left"><b class="block">Later</b><span class="text-[11.5px] text-slate-400">Save this pickup request on this device.</span></span></button></div></div>`);
 }
+function recordPickup(p,when){
+ if(state.coins<p.price){toast(`You need ${fmt(p.price-state.coins)} more coins`,'warn');return false}
+ state.coins-=p.price;updateCoinUI();const orders=store.get('pickupOrders',[]);orders.unshift({product:p.name,shop:PICKUP_SHOP.n,when,createdAt:Date.now(),status:'pickup-request'});store.set('pickupOrders',orders.slice(0,20));renderCoins(false);sfx.coin();return true;
+}
+function pickupLater(id){const p=PRODUCTS.find(x=>x.id===id);if(!p||!recordPickup(p,'later'))return;closeModal();toast(`Pickup saved for later at ${PICKUP_SHOP.n}. Confirm stock with the shop.`,'ok')}
+async function pickupNow(id){
+ const p=PRODUCTS.find(x=>x.id===id);if(!p)return;
+ if(!navigator.geolocation){toast('Location is unavailable in this browser. Choose Later or allow location access.','warn');return}
+ const button=$('#modalBody [data-act="pickup-now"]');if(button){button.disabled=true;button.textContent='Finding your location…'}
+ try{
+  const pos=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:12000,maximumAge:30000}));
+  const {latitude,longitude}=pos.coords,from={id:'pickup_start',n:'Your current location',th:'ตำแหน่งของคุณ',lat:latitude,lng:longitude,xy:proj(latitude,longitude),t:'pin'},to={...PICKUP_SHOP,xy:proj(PICKUP_SHOP.lat,PICKUP_SHOP.lng)};
+  if(!recordPickup(p,'now'))return;
+  EXTRA.pickup_start=from;EXTRA.pickup_shop=to;state.A=from.id;state.B=to.id;state.active='fastest';closeModal();setTab('map');populateSelects();replan(true);toast(`Finding bike routes to ${PICKUP_SHOP.n}. Confirm shop stock before heading out.`,'ok');
+ }catch(error){if(button){button.disabled=false;button.innerHTML=`${ic('bike','h-4 w-4')}Pick up now`};toast(error.code===1?'Allow location access to route to the shop, or choose Later.':'Could not get your location. Try again or choose Later.','warn')}
+}
+
 
 /* ============================================================
    I) RIDE ENGINE
@@ -1050,10 +1048,12 @@ async function phoneBoot(){
   try{const rt=(await osrm(pts,false))[0],R=mkReal('safest',rt,A,B,{p:null,side:1},0);R.name='your route';R.delta=0;state.routes=[R];state.active=R.id;drawRoutes();fitView(R.pts,1);say(d.n||'Your route',`${R.km.toFixed(1)} km, about ${R.mins} min. Tap start, then keep this screen open.`,true)}
   catch(e){say('Could not load route','Check your connection and reload this page.')}}
 let lastSaid='',mutedUntil=0,rec=null,wantListen=false,armed=false,armT,dimOn=false;
-const wl=()=>{try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>window.__wl=l).catch(()=>{})}catch(e){}};
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&PHONE&&ride)wl()});
-function silentWav(){const n=8000,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);new Uint8Array(b,44).fill(128);return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
-function askRide(q){q=q||'';const R=ride;if(!R)return;const r=R.r,th=state.lang==='th',left=Math.max(0,(r.len-R.s)/PX),mins=Math.max(1,Math.round(r.mins*(1-R.s/r.len))),nx=r.man.find(m=>m.s>R.s+8),say=t=>Voice.say(t,true),dm=nx?Math.max(10,Math.round((nx.s-R.s)/PX*1000/10)*10):0;
+let screenWakeLock=null,wakeConsent=false,pendingWakeTask=null;
+async function requestScreenWake(){if(!wakeConsent||!navigator.wakeLock?.request)return false;try{screenWakeLock=await navigator.wakeLock.request('screen');window.__wl=screenWakeLock;screenWakeLock.addEventListener('release',()=>{if(ride?.mode==='live'&&wakeConsent&&!document.hidden)setTimeout(requestScreenWake,700)});return true}catch(e){toast('The browser could not keep the screen awake. Keep RideRouter in front while riding.','info');return false}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ride?.mode==='live'&&wakeConsent)requestScreenWake()});
+function openWakePrompt(task){pendingWakeTask=task;openModal(`<div class="p-5"><div class="eyebrow">Live ride setup</div><h3 class="font-display mt-1 text-[25px] font-bold">Keep your screen on?</h3><p class="mt-2 text-[13px] leading-relaxed text-slate-300">RideRouter can request the browser screen wake lock during your live ride, helping keep GPS, voice guidance, and the map active. Your browser or device may not support this, and you can still ride without it.</p><div class="mt-4 grid gap-2"><button class="btn-neon w-full" data-act="wake-allow">Allow screen-on and start</button><button class="btn-ghost w-full" data-act="wake-skip">Start without screen-on</button></div></div>`)}
+function finishWakePrompt(allow){const task=pendingWakeTask;pendingWakeTask=null;wakeConsent=allow;if(allow)requestScreenWake();closeModal();if(!task)return;if(task.type==='phone')startPhoneRide();else startRide(task.id,task.mode)}
+async function askRide(q){q=q||'';const th=state.lang==='th',say=t=>Voice.say(t,true);if(/weather|rain|forecast|prediction|temperature|ฝน|อากาศ|พยากรณ์|อุณหภูมิ/i.test(q)){const w=currentWeather&&Date.now()-currentWeather.at<300000?currentWeather:await refreshWeather(true);return say(w?(th?`${w.label} อุณหภูมิ ${w.temp} องศา โอกาสฝน ${w.prob} เปอร์เซ็นต์ ลม ${w.wind} กิโลเมตรต่อชั่วโมง`:`${w.label}. It is ${w.temp} degrees, with a ${w.prob}% chance of rain and wind at ${w.wind} kilometres per hour.`):(th?'ยังไม่มีข้อมูลอากาศปัจจุบันจากตำแหน่งของคุณ':'I cannot get a current forecast for your location. Allow location access and ask again.'))}const R=ride;if(!R)return say(th?'เริ่มการเดินทางก่อนเพื่อถามข้อมูลเส้นทาง':'Start a live ride first to ask route questions.');const r=R.r,left=Math.max(0,(r.len-R.s)/PX),mins=Math.max(1,Math.round(r.mins*(1-R.s/r.len))),nx=r.man.find(m=>m.s>R.s+8),dm=nx?Math.max(10,Math.round((nx.s-R.s)/PX*1000/10)*10):0;
   if(/repeat|again|ซ้ำ/i.test(q)&&lastSaid)return say(lastSaid);
   if(/\beta\b|how long|minutes|กี่นาท��|นาที/i.test(q))return say(th?`อีกประมาณ ${mins} นาที`:`About ${mins} minutes to go.`);
   if(/how far|distance|left|remaining|ไกล/i.test(q))return say(th?`เหลืออีก ${left.toFixed(1)} กิโลเมตร`:`${left.toFixed(1)} kilometres left.`);
@@ -1064,20 +1064,17 @@ function askRide(q){q=q||'';const R=ride;if(!R)return;const r=R.r,th=state.lang=
 function listen(on){wantListen=on;if(!on){try{rec&&rec.stop()}catch(e){}rec=null;return}
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast('Voice commands need Chrome on Android or Safari 14.5+. Use your headphone button instead.','info');return}
   if(rec)return;rec=new SR();rec.continuous=true;rec.interimResults=false;rec.lang=state.lang==='th'?'th-TH':'en-US';
-  rec.onresult=e=>{const t=e.results[e.results.length-1][0].transcript.trim();if(Date.now()<mutedUntil)return;if(armed||/\bjoe\b|next turn|how far|how long|\beta\b|repeat|speed|โจ|เลี้ยว|อีกไกล|กี่นาที/i.test(t)){armed=false;askRide(t.replace(/\bhey\b|\bjoe\b/ig,''))}};
+  rec.onresult=e=>{const t=e.results[e.results.length-1][0].transcript.trim();if(Date.now()<mutedUntil)return;if(armed||/\bjoe\b|next turn|how far|how long|\beta\b|repeat|speed|weather|rain|forecast|prediction|temperature|ฝน|อากาศ|พยากรณ์|อุณหภูมิ|โจ|เลี้ยว|อีกไกล|กี่นาที/i.test(t)){armed=false;askRide(t.replace(/\bhey\b|\bjoe\b/ig,''))}};
   rec.onend=()=>{rec=null;if(wantListen&&ride)setTimeout(()=>listen(true),400)};rec.onerror=ev=>{if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){wantListen=false;toast('Microphone blocked: voice commands are off','warn')}};
   try{rec.start()}catch(e){}}
 function askJoe(){if(rec){armed=true;clearTimeout(armT);armT=setTimeout(()=>armed=false,9000);Voice.say(state.lang==='th'?'ว่าไง':'Yes?',true)}else askRide('next turn')}
 function toggleDim(v){dimOn=v==null?!dimOn:v;$('#dimOv').hidden=!dimOn}
 function mediaSess(){if(!('mediaSession' in navigator))return;try{const d=state.routes[0].B.n;navigator.mediaSession.metadata=new MediaMetadata({title:'Navigation to '+d,artist:'RideRouter'});
   [['play',()=>askRide('next turn')],['pause',()=>askRide('next turn')],['nexttrack',()=>askRide('eta')],['previoustrack',()=>askRide('repeat')]].forEach(([a,f])=>{try{navigator.mediaSession.setActionHandler(a,f)}catch(e){}})}catch(e){}}
-function stopEyes(){listen(false);toggleDim(false);try{window.__keep&&window.__keep.pause()}catch(e){}const t=$('#phoneTools');t&&(t.hidden=true)}
-function phoneGo(){const R=state.routes[0];if(!R)return;$('#phoneStart').hidden=true;wl();ac();startRide(R.id,'live');
-  try{const a=window.__keep||(window.__keep=new Audio(silentWav()));a.loop=true;a.volume=.05;a.play().catch(()=>{})}catch(e){}
-  mediaSess();listen(true);warmVoice();$('#phoneTools').hidden=false;
-  Voice.say(state.lang==='th'?'โหมดแฮนด์ฟรี พูดว่า โจ แล้วถามทางเลี้ยวถัดไป หรือกดปุ่มหูฟัง':'Hands-free is on. Say Joe, then ask for the next turn, distance left or ETA. Or press your headphone button.',true);
+function phoneGo(){const R=state.routes[0];if(!R)return;openWakePrompt({type:'phone'})}
+function startPhoneRide(){const R=state.routes[0];if(!R)return;$('#phoneStart').hidden=true;ac();startRide(R.id,'live');mediaSess();listen(true);warmVoice();$('#phoneTools').hidden=false;
+  Voice.say(state.lang==='th'?'เริ่มนำทางแล้ว หน้าจอจะพยายามเปิดค้างไว้':'Live navigation started. RideRouter will try to keep this screen awake.',true);
   setTimeout(()=>{if(ride&&!dimOn)toggleDim(true)},20000)}
-function phoneDone(R){stopEyes();sfx.arrive();$('#phoneTitle').textContent='You have arrived';$('#phoneMsg').textContent=R.r.B.n;$('#phoneBtn').hidden=true;$('#phoneStart').hidden=false;Voice.say(state.lang==='th'?'ถึงที่หมายแล้ว':`You have arrived at ${R.r.B.n}.`)}
 let ride=null;
 const DIRICON={start:'straight',left:'left',right:'right',park:'leaf',end:'flag'};
 function startRide(id,mode='demo'){
@@ -1105,7 +1102,7 @@ function rideLoop(now){
   const P=pointAt(r,R.s),f=R.s/r.len,rd=$('#rdr');
   if(rd){rd.dataset.x=P.x.toFixed(1);rd.dataset.y=P.y.toFixed(1);rd.setAttribute('transform',`translate(${P.x.toFixed(1)} ${P.y.toFixed(1)}) scale(${(1/cam.k).toFixed(4)})`);$('#rdrA').setAttribute('transform',`rotate(${P.ang.toFixed(0)})`)}
   let i=0;while(i<r.cum.length-1&&r.cum[i+1]<=R.s)i++;$('#trail').setAttribute('d',pathD([...r.pts.slice(0,i+1),[P.x,P.y]]));
-  if(state.follow&&!tw){const rc=viewRect();setCam(lerp(cam.tx,rc.width/2-P.x*cam.k,.14),lerp(cam.ty,rc.height*.6-P.y*cam.k,.14),cam.k)}
+  if(state.follow&&!tw){const rc=viewRect(),rad=P.ang*Math.PI/180,look=12,fx=P.x+Math.sin(rad)*look,fy=P.y-Math.cos(rad)*look;setCam(lerp(cam.tx,rc.width/2-fx*cam.k,.16),lerp(cam.ty,rc.height*.52-fy*cam.k,.16),cam.k)}
   const mi=Math.max(0,r.man.findIndex(m=>m.s>R.s+4)),nm=r.man[mi],dist=Math.max(0,(nm.s-R.s)/PX*TORT);
   if(mi>0&&nm.dir!=='end'){if(dist<.4&&!R.ann.has(mi+'a')){R.ann.add(mi+'a');speakMan(nm,dist,true)}
     if(dist<.06&&!R.ann.has(mi+'b')){R.ann.add(mi+'b');sfx.turn();speakMan(nm,dist,false)}}
@@ -1118,16 +1115,16 @@ function rideLoop(now){
     if(R.mode==='live'){R.lt.push(R.jit);$('#hJit').textContent=R.jit.toFixed(1);spark(R.lt,R.lt.length-1)}else{$('#hJit').textContent=r.trace[idx].toFixed(1);spark(r.trace,idx)}
     $('#manIcon').innerHTML=ic(DIRICON[nm.dir]||'straight','h-8 w-8');$('#manDist').textContent=dist<1?`${Math.max(10,Math.round(dist*100)*10)} m`:`${dist.toFixed(1)} km`;
     $('#manText').textContent=nm.text;const nx=r.man[mi+1];$('#manThen').textContent=nx?`Then: ${nx.text}`:'You are on the last stretch';}
-  if(R.s>=r.len-.5){finishRide(false);return}
+  if(R.s>=r.len-.5){if(R.mode==='live'){R.s=Math.max(0,r.len-.5);if(!R.waitingArrival){R.waitingArrival=true;toast('Near the route end. Waiting for a precise GPS fix at your destination to complete the ride.','info')}}else{finishRide(false);return}}
   requestAnimationFrame(rideLoop);
 }
 function finishRide(early){
-  if(!ride)return;const R=ride;clearInterval(weatherTimer);weatherTimer=null;ride=null;state.follow=false;if(R.wid!=null)navigator.geolocation.clearWatch(R.wid);if(R.onm)removeEventListener('devicemotion',R.onm);
+  if(!ride)return;const R=ride;clearInterval(weatherTimer);weatherTimer=null;ride=null;state.follow=false;wakeConsent=false;try{screenWakeLock?.release()}catch(e){}screenWakeLock=null;window.__wl=null;if(R.wid!=null)navigator.geolocation.clearWatch(R.wid);if(R.onm)removeEventListener('devicemotion',R.onm);
   const f=clamp(R.s/R.r.len,.06,1),L=compileRide(R.mode==='live'?Object.assign({},R.r,{trace:Array.from({length:Math.max(8,Math.ceil(R.lt.length/f))},(_,i)=>R.lt[i]||0),holes:R.lh}):R.r,f,Math.max(1,Math.round(R.sec/60)),false);L.live=R.mode==='live';
   document.body.classList.remove('riding');$('#hud').hidden=true;['#planner','#cards-wrap','#mapHint'].forEach(s=>{const e=$(s);e&&(e.hidden=false)});$('#rider').innerHTML='';refreshDeps();
-  if(PHONE){phoneDone(R);return}state.lastRide=L;survSel=new Set();const ver=!!(R.mode==='live'&&R.cur&&hav(R.cur,[R.r.B.lat,R.r.B.lng])<=150+Math.min(R.cur[2],100));L.verified=ver;if(!ver)L.coins=0;state.coins+=L.coins;updateCoinUI();state.streak=Math.max(state.streak,4);
+  const accuracy=R.cur?.[2]??Infinity,destinationDistance=R.cur?hav(R.cur,[R.r.B.lat,R.r.B.lng]):Infinity,ver=!early&&R.mode==='live'&&accuracy<=80&&destinationDistance<=Math.max(30,Math.min(60,accuracy));L.verified=ver;if(!ver)L.coins=0;state.lastRide=L;survSel=new Set();if(PHONE)document.body.classList.remove('phone');if(ver)state.coins+=L.coins;updateCoinUI();if(ver)state.streak=Math.max(state.streak,4);
   renderPost(true);renderCoins(false);setTab('post');
-  sfx.arrive();ver&&confetti(160);toast(ver?`+${fmt(L.coins)} coins earned`:'No coins: they need a live ride that ends at the destination, checked by GPS','warn');
+  sfx.arrive();ver&&confetti(160);toast(ver?`+${fmt(L.coins)} coins earned`:'Ride ended without a verified GPS fix at the destination; no coins were awarded.','warn');
   Voice.say(state.lang==='th'?`ถึงที่หมายแล้ว ${L.coins?'คุณได้รับ '+L.coins+' เหรียญ':'ครั้งนี้ไม่ได้รับเหรียญ'}`:`You have arrived at ${R.r.B.n}. ${L.coins?'You earned '+L.coins+' coins.':'No coins this time.'}`);
 }
 
@@ -1143,11 +1140,12 @@ async function getWeather(lat=13.7563,lon=100.5018){
     const heavy=prob>=60||rain>=2||[65,67,80,81,82,95,96,99].includes(code),label=heavy?'Heavy rain likely':prob>=35?'Rain possible':code>=1?'Mostly cloudy':'Mostly clear';
     currentWeather={label,heavy,prob,temp:Math.round(j.current?.temperature_2m??0),wind:Math.round(j.current?.wind_speed_10m??0),at:Date.now()};
     return currentWeather;
-  }catch(e){return currentWeather}
+  }catch(e){return null}
 }
 async function refreshWeather(silent=false){
-  let p={lat:13.7563,lon:100.5018};
-  if(navigator.geolocation)try{const g=await new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(res,rej,{timeout:2500,maximumAge:120000}));p={lat:g.coords.latitude,lon:g.coords.longitude}}catch(e){}
+  let p=ride?.cur?{lat:ride.cur[0],lon:ride.cur[1]}:null;
+  if(!p&&navigator.geolocation)try{const g=await new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(res,rej,{timeout:5000,maximumAge:60000,enableHighAccuracy:true}));p={lat:g.coords.latitude,lon:g.coords.longitude}}catch(e){return null}
+  if(!p)return null;
   const w=await getWeather(p.lat,p.lon);if(!w)return null;
   const el=$('#weatherHud');if(el){el.hidden=false;el.classList.remove('hidden');el.innerHTML=`<b>${w.heavy?'Weather alert':'Weather check'}:</b${w.label}. ${w.temp}°C · rain chance ${w.prob}% · wind ${w.wind} km/h.`}
   if(ride&&w.heavy&&!silent&&!ride.weatherWarned){ride.weatherWarned=true;Voice.say(state.lang==='th'?`คำเตือน ฝนตกหนักมีแนวโน้ม โปรดระวังและพิจารณาหยุดพัก`:`Weather alert: heavy rain is likely ahead. Ride carefully and consider stopping somewhere covered.`)}
@@ -1518,13 +1516,14 @@ function safeBadges(r){if(!r.real)return safeBadge('alert','Demo geometry: no re
 function chooseMode(id){const r=state.routes.find(x=>x.id===id);if(!r)return;
   const row=(m,c,i,t,d)=>`<button class="choice" style="--cc:${c}" data-act="go" data-id="${id}" data-mode="${m}"><span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg" style="background:${c}33;color:${c}">${ic(i,'h-5 w-5')}</span><span class="min-w-0"><span class="block text-[14px] font-bold">${t}</span><span class="block text-[11.5px] leading-snug text-slate-400">${d}</span></span></button>`;
   openModal(`<div class="p-5"><div class="eyebrow">Start ${esc(r.name)}</div><h3 class="font-display mt-1 text-[26px] font-bold leading-none">How do you want to ride?</h3><div class="mt-4 flex flex-col gap-2.5">${isPhone()?'':qrRow(id)}${row('live','#3dff8f','locate','Live direction feed',"Follows your GPS and logs bumps from your phone's motion sensors.")}${row('demo','#38bdf8','route','Demo ride',`Moves along the route automatically at its average speed (${r.speed.toFixed(0)} km/h). Sensor data is simulated and demo rides earn no coins.`)}</div><p class="mt-3 text-[11px] leading-snug text-slate-500">Live mode needs location and motion access, so use it on a phone with your hosted link. Claude's preview window usually blocks both.</p><button class="btn-ghost mt-3 w-full" data-act="closeModal">Cancel</button></div>`)}
-function liveStart(){const R=ride,r=R.r;if(!navigator.geolocation){toast('No GPS here. Use Demo ride.','warn');return}
-  const DM=window.DeviceMotionEvent,att=()=>{R.onm=e=>{const a=e.acceleration;let m=a&&a.x!=null?Math.hypot(a.x,a.y,a.z):0;if(!(a&&a.x!=null)){const g=e.accelerationIncludingGravity||{};m=Math.abs(Math.hypot(g.x||0,g.y||0,g.z||0)-9.81)}
+async function rerouteLive(R,lat,lng){if(!ride||ride!==R||R.rerouting)return;R.rerouting=true;R.lastRerouteAttempt=performance.now();toast('Updating route to rejoin the ride…','info');try{const from={id:'live_reroute',n:'Your current location',th:'ตำแหน่งของคุณ',lat,lng,xy:proj(lat,lng),t:'pin'},to=R.r.B,rt=(await osrm([[lat,lng],[to.lat,to.lng]],false))[0];if(!ride||ride!==R)return;const next=mkReal('fastest',rt,from,to,{p:null,side:1},0);next.name='Fastest reroute';R.r=next;R.liveS=0;R.s=0;R.ann.clear();R.warned.clear();R.offSince=0;R.waitingArrival=false;state.routes=[next];state.active=next.id;drawRoutes();renderCards();typeInsight();fitView(next.pts,500);toast('New bike route ready. Follow the updated line.','ok')}catch(e){toast('Could not fetch a reroute yet. Stay safe and keep following the map.','warn')}finally{R.rerouting=false}}
+function liveStart(){const R=ride;if(!navigator.geolocation){toast('No GPS here. Use Demo ride.','warn');return}
+  const DM=window.DeviceMotionEvent,att=()=>{R.onm=e=>{const r=R.r,a=e.acceleration;let m=a&&a.x!=null?Math.hypot(a.x,a.y,a.z):0;if(!(a&&a.x!=null)){const g=e.accelerationIncludingGravity||{};m=Math.abs(Math.hypot(g.x||0,g.y||0,g.z||0)-9.81)}
     R.jit=lerp(R.jit,m,.5);if(m>4&&R.gps&&R.gps.speed>5&&performance.now()-(R.lastHole||0)>2500){R.lastHole=performance.now();const P=pointAt(r,R.s);R.lh.push({t:clamp(R.s/r.len,0,1),peak:+m.toFixed(1),near:nearestPoi(P.x,P.y).n,x:P.x,y:P.y});sfx.warn();toast('Bump logged','warn')}};addEventListener('devicemotion',R.onm)};
   if(DM&&DM.requestPermission)DM.requestPermission().then(p=>p==='granted'?att():toast('Motion access denied: no bump data','info')).catch(()=>{});else if(DM)att();
-  R.wid=navigator.geolocation.watchPosition(p=>{const c=p.coords;R.cur=[c.latitude,c.longitude,c.accuracy||0];const [x,y]=proj(c.latitude,c.longitude),t=performance.now();let bi=0,bd=1e9;for(let i=0;i<r.pts.length;i++){const d=Math.hypot(r.pts[i][0]-x,r.pts[i][1]-y);if(d<bd){bd=d;bi=i}}
-    const sp=c.speed!=null&&c.speed>=0?c.speed*3.6:(R.lf?Math.hypot(x-R.lf.x,y-R.lf.y)/PX/((t-R.lf.t)/3.6e6):0);R.lf={x,y,t};R.gps={speed:sp};R.liveS=Math.max(R.liveS,r.cum[bi]);
-    if(bd>2.4&&!R.off){R.off=1;toast('You are off the planned route','warn')}else if(bd<=2.4)R.off=0},
+  R.wid=navigator.geolocation.watchPosition(p=>{const r=R.r,c=p.coords;R.cur=[c.latitude,c.longitude,Number.isFinite(c.accuracy)&&c.accuracy>0?c.accuracy:Infinity];const [x,y]=proj(c.latitude,c.longitude),t=performance.now();let bi=0,bd=1e9;for(let i=0;i<r.pts.length;i++){const d=Math.hypot(r.pts[i][0]-x,r.pts[i][1]-y);if(d<bd){bd=d;bi=i}}
+    const sp=c.speed!=null&&c.speed>=0?c.speed*3.6:(R.lf?Math.hypot(x-R.lf.x,y-R.lf.y)/PX/((t-R.lf.t)/3.6e6):0);R.lf={x,y,t};R.gps={speed:sp};R.liveS=Math.max(R.liveS,r.cum[bi]);const dest=[r.B.lat,r.B.lng],destMeters=hav([c.latitude,c.longitude],dest),arrivalRadius=Math.max(30,Math.min(60,R.cur[2]));R.destinationFixes=(Number.isFinite(R.cur[2])&&R.cur[2]<=80&&destMeters<=arrivalRadius)?(R.destinationFixes||0)+1:0;if(R.destinationFixes>=2){R.liveS=r.len;R.s=r.len;finishRide(false);return}
+    if(bd>2.4){if(!R.offSince){R.offSince=t;R.off=1;toast('Off route. Rechecking your position…','warn')}else if(t-R.offSince>=3000&&t-(R.lastRerouteAttempt||0)>=8000)rerouteLive(R,c.latitude,c.longitude)}else{R.offSince=0;R.off=0}},
     er=>toast(er.code===1?'Location permission denied. Use Demo ride instead.':'GPS unavailable here','warn'),{enableHighAccuracy:true,maximumAge:1000,timeout:20000})}
 /*__PART_D__*/
 /* ============================================================
@@ -1595,7 +1594,8 @@ document.addEventListener('click',e=>{
   if(!a){const card=T.closest('.route-card');if(card)selectRoute(card.dataset.route);return}
   const act=a.dataset.act,id=a.dataset.id;
   switch(act){
-    case 'start':chooseMode(id);break;case 'go':closeModal();startRide(id,a.dataset.mode);break;case 'retry':loadReal(true);break;case 'qr':showQR(id);break;case 'ask':askJoe();break;case 'eyes':toggleDim();break;case 'phoneGo':phoneGo();break;
+    case 'start':chooseMode(id);break;case 'go':if(a.dataset.mode==='live')openWakePrompt({type:'route',id,mode:'live'});else{closeModal();startRide(id,a.dataset.mode)}break;case 'retry':loadReal(true);break;case 'qr':showQR(id);break;case 'ask':askJoe();break;case 'eyes':toggleDim();break;case 'phoneGo':phoneGo();break;
+    case 'wake-allow':finishWakePrompt(true);break;case 'wake-skip':finishWakePrompt(false);break;
     case 'pick':selectRoute(id);fitView(state.routes.find(r=>r.id===id).pts,700);break;
     case 'scene':openScene(+a.dataset.i);sfx.tap();break;
     case 'zin':zoomCenter(1.5);break;
@@ -1606,6 +1606,7 @@ document.addEventListener('click',e=>{
     case 'voice-toggle':state.voice=!state.voice;store.set('voice',state.voice);renderVoiceUI();sfx.tap();break;
     case 'bot':botOpen();break;
     case 'redeem':sfx.tap();openRedeem(id);break;
+    case 'pickup-confirm':showPickupTiming(id);break;case 'pickup-now':pickupNow(id);break;case 'pickup-later':pickupLater(id);break;
     case 'filter':coinFilter=id;sfx.tap();renderCoins(false);break;
     case 'closeModal':closeModal();break;
     case 'goMap':closeModal();setTab('map');break;
@@ -1615,12 +1616,10 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{
   const t=e.target;
-  if(t.id==='distSel'){$('#zipIn').value=DISTRICTS[t.value]||''}
   if(0){state.A=$('#selA').value;state.B=$('#selB').value;
     if(state.A===state.B){state.B=POIS.find(p=>p.id!==state.A).id;toast('Start and destination must differ','info')}sfx.tap();replan(true)}
 });
 document.addEventListener('submit',e=>{
-  if(e.target.id==='redeemForm'){e.preventDefault();submitRedeem(e.target)}
   if(e.target.id==='botForm'){e.preventDefault();botSend($('#botInput').value)}
 });
 document.addEventListener('keydown',e=>{

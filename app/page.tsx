@@ -5,7 +5,7 @@ export default function Page() {
         src="/riderouter_v11.html"
         title="RideRouter Bangkok cycling planner"
         className="h-full w-full border-0"
-        allow="geolocation"
+        allow="geolocation; screen-wake-lock"
       />
     </main>
   )
