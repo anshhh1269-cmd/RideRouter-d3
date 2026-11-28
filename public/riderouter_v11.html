@@ -810,7 +810,7 @@ function routeCard(r,pick){if(r.pending)return pendingCard(r);
    <div class="flex items-center gap-2 p-4"><button class="btn-neon !py-2.5" data-act="start" data-id="${r.id}">${ic('bike','h-4 w-4')}Start ride</button><button class="btn-ghost shrink-0 !py-2.5" data-act="pick" data-id="${r.id}" aria-label="Show ${r.name} on map">${ic('map','h-4 w-4')}</button></div>
   </article>`;
 }
-function pendingCard(r){const c=r.hex;return `<article class="gl-card static w-[88%] shrink-0 rounded-xl border border-slate-800 sm:w-[23rem] lg:w-full" style="--c:${c}"><div class="p-4"><span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-bold tracking-wide" style="color:${c};border-color:${c}66;background:${c}14">${ic(r.icon,'h-3.5 w-3.5')}${r.name}</span><h3 class="font-display mt-3 text-[24px] font-semibold leading-tight">Scoring every road</h3><p class="mt-1.5 text-[12.5px] leading-snug text-slate-400"><span class="dots"><i></i><i></i><i></i></span<span id="roadProg">Reading OSM bicycle access, cycleway, speed, surface, smoothness and bridge tags.</span></p></div></article>`}
+function pendingCard(r){const c=r.hex;return `<article class="gl-card static w-[88%] shrink-0 rounded-xl border border-slate-800 sm:w-[23rem] lg:w-full" style="--c:${c}"><div class="p-4"><span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-bold tracking-wide" style="color:${c};border-color:${c}66;background:${c}14">${ic(r.icon,'h-3.5 w-3.5')}${r.name}</span><h3 class="font-display mt-3 text-[24px] font-semibold leading-tight">Scanning every road</h3><p class="mt-1.5 text-[12.5px] leading-snug text-slate-400"><span class="dots"><i></i><i></i><i></i></span><span id="roadProg">Fastest and Scenic are ready; the full OSM scan is checking every road in the route corridor.</span></p></div></article>`}
 function emptyCard(){const f=state.fail,l=state.loading;return `<article class="gl-card static w-[88%] shrink-0 rounded-xl border border-slate-800 p-5 sm:w-[23rem] lg:w-full"><div class="eyebrow">${l?'Planning':f?'Problem':'Get started'}</div><h3 class="font-display mt-1 text-[24px] font-semibold leading-tight">${l?esc(l):f?'Routes did not load':'Where are you riding?'}</h3><p class="mt-1.5 text-[12.5px] leading-snug text-slate-400">${l?'<span class="dots"><i></i><i></i><i></i></spanReal roads only, no placeholder lines.':f?esc(f)+' <button data-act="retry" class="font-bold text-emerald-300 underline">Retry</button>':'Search a start and destination above, or tap the map to drop a pin. RideRouter compares real bicycle-router options and scores OSM-tagged segments; unmatched sections stay unverified.'}</p></article>`}
 const LAB={fastest:'Fastest',scenic:'Scenic',safest:'Safest',balanced:'Balanced'};
 function cmpStrip(){const pick=pickRoute();return state.routes.map(r=>{const un=r.noOsm,sc=r.pending?'scoring…':un?'unverified':r.safety?'Safety '+r.safety:'no score',col=un||r.pending||!r.safety?'#94a3b8':r.safety<45?'#fb7185':r.safety<65?'#fbbf24':'#34d399',tag=r.pending?'div':'button',inner=`<span class="cmp-n">${un?'Unverified':LAB[r.id]||esc(r.name)}</span><span class="cmp-m">${r.pending?'…':r.mins+'<small>min</small· '+r.km.toFixed(1)+'<small>km</small>'}</span><span class="cmp-s" style="color:${col}">${sc}</span>${pick&&pick.id===r.id?'<i>Joe pick</i>':''}`;
@@ -1417,10 +1417,10 @@ async function annotateTiles(rs,note){
   // Load every corridor tile, then retry only the misses. Never short-circuit the
   // batch after an early mirror failure: that created the old "partly mapped"
   // state even when the next mirror would have answered successfully.
-  const deadline=Date.now()+7600,load=async([ti,tj])=>{if(Date.now()>=deadline)return null;try{return await fetchTile(ti,tj,errs)}catch(e){return null}};
+  const load=async([ti,tj])=>{try{return await fetchTile(ti,tj,errs)}catch(e){return null}};
   let res=await pool(list,10,async key=>{const r=await load(key);done++;note&&note(done,list.length);return r});
   const missing=list.filter((_,i)=>!res[i]);
-  if(missing.length&&Date.now()<deadline-1200){const retry=await pool(missing,5,async key=>{const r=await load(key);done++;note&&note(Math.min(done,list.length),list.length);return r});let j=0;res=res.map(v=>v||retry[j++]);}
+  if(missing.length){const retry=await pool(missing,5,async key=>{const r=await load(key);done++;note&&note(Math.min(done,list.length),list.length);return r});let j=0;res=res.map(v=>v||retry[j++]);}
   const ok=res.filter(Boolean).length;
   if(!ok)throw new Error(`Road data unavailable (${[...new Set(errs)].slice(0,3).join(' | ')||'no reply'})`);
   const byKey=new Map(list.map(([ti,tj],i)=>[ti+'_'+tj,res[i]])),ways=res.filter(Boolean).reduce((a,t)=>a+t.length,0);
@@ -1481,7 +1481,7 @@ async function loadReal(fit){
     if(state.active==='safest')state.active='scenic';
     state.loading='';state.routes=[fast,scen,pend];state.routes.forEach(r=>r.delta=r.mins-fast.mins);
     renderCards();drawRoutes();typeInsight();setTimeout(scrollToActive,30);if(fit)fitView(allPts(),800);
-    const bounded=(promise,ms)=>Promise.race([promise,new Promise(resolve=>setTimeout(()=>resolve(null),ms))]);prefetch([d[0],s2[0]]);const sr=bounded(safeRoute(A,B,[d[0],s2[0]]).catch(e=>{console.error(e);return null}),2600);elevInto(fast,d[0]);
+    const bounded=(promise,ms)=>Promise.race([promise,new Promise(resolve=>setTimeout(()=>resolve(null),ms))]);prefetch([d[0],s2[0]]);const sr=safeRoute(A,B,[d[0],s2[0]]).catch(e=>{console.error(e);return null});elevInto(fast,d[0]);
     const[o2,...xs]=(await bounded(c.rest,1800))||[[]];if(tok!==lrTok)return;
     const all=[d[0],s2[0]],key=r=>Math.round(r.distance/25)+'_'+Math.round(r.duration/20),seen=all.map(key);
     [...d.slice(1,2),...o2.slice(0,1),...xs.map(x=>x[0]).filter(Boolean)].forEach(r=>{if(!seen.includes(key(r))&&r.distance<d[0].distance*1.8+2000&&all.length<6){seen.push(key(r));all.push(r)}});
@@ -1493,7 +1493,7 @@ async function loadReal(fit){
     }
     lrStep='road data';let ann=null,osmErr='';
     const note=(n,t)=>{const e=$('#roadProg');if(e)e.textContent=`Reading OpenStreetMap roads: tile ${n} of ${t}`};
-    try{ann=await bounded(annotate(all,note),5200);if(!ann)osmErr='Road scan exceeded the 9-second planning budget; route safety is unverified.'}catch(e){osmErr=(e&&e.message)||'blocked';console.error(e)}
+    try{ann=await annotate(all,note)}catch(e){osmErr=(e&&e.message)||'blocked';console.error(e)}
     if(tok!==lrTok)return;
     let idx=0,safe,bal=null,bi=-1,scenicIdx=1;
     if(ann){applyAnn(fast,ann,0);let scenicBest=-Infinity,scenicParkMatched=false;all.forEach((rt,i)=>{const T={km:rt.distance/1000};derive(T,ann.att[i]);const mins=Math.max(1,Math.round(rt.duration/60)),parkMatch=!!(sp.p&&rt.geometry.coordinates.some(([lo,la])=>hav([la,lo],[sp.p.lat,sp.p.lng])<80)),score=T.greenwayPct*1.4+T.safety*.38+Math.max(T.surfaceCoverage,T.smoothnessCoverage)*.08+(parkMatch?18:0)-Math.max(0,mins-fast.mins)*.55-routeManeuverPenalty(rt)*.2-(i===0?24:0);if(score>scenicBest){scenicBest=score;scenicIdx=i;scenicParkMatched=parkMatch}});const scenicCandidate=mkReal('scenic',all[scenicIdx],A,B,sp,scenicIdx);scenicCandidate.park=scenicParkMatched?sp.p:null;applyAnn(scenicCandidate,ann,scenicIdx);Object.assign(scen,scenicCandidate);elevInto(scen,all[scenicIdx]);let bs=-1e9;
@@ -1510,7 +1510,7 @@ async function loadReal(fit){
     state.routes=[fast,...(bal?[bal]:[]),safe,scen];state.routes.forEach(r=>r.delta=r.mins-fast.mins);
     state.noAnim=true;renderCards();drawRoutes();state.noAnim=false;typeInsight();
     if(idx>0)elevInto(safe,all[idx]);if(bal)elevInto(bal,all[bi]);if(fit&&idx>1)fitView(allPts(),700);
-    if(!ann)toast('Routes loaded, but road data failed: '+osmErr,'warn');
+    if(!ann)toast('Routes loaded, but the complete road scan failed: '+osmErr,'warn');
     else toast(idx===0?'Fastest is already the safest route found':`Scored ${ann.tiles.ways.toLocaleString()} OpenStreetMap roads`,'ok')}
   catch(e){if(tok===lrTok){console.error(e);const m=location.protocol==='file:'?'You opened the file directly. Use your https link for the real map.':'Could not load routes. Step: '+lrStep+' ('+((e&&e.message)||'blocked or timed out')+').';state.loading='';state.fail=m;renderCards();showErr(m)}}}
 function showErr(m){const e=$('#err');e.hidden=false;e.innerHTML=`<div class="flex items-start gap-2 p-2.5 text-[12px] leading-snug text-rose-200">${ic('alert','mt-0.5 h-4 w-4')}<span class="flex-1">${esc(m)}</span><button class="btn-ghost !py-1" data-act="retry">Retry</button></div>`}
