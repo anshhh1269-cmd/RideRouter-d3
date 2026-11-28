@@ -249,6 +249,7 @@ button{cursor:pointer;font:inherit;color:inherit}
             <button class="icon-btn glass" data-act="zin" aria-label="Zoom in"></button>
             <button class="icon-btn glass" data-act="zout" aria-label="Zoom out"></button>
             <button class="icon-btn glass" data-act="fit" aria-label="Fit routes"></button>
+            <button class="icon-btn glass" data-act="locate" aria-label="Center on my location"></button>
           </div>
           <div id="mapHint" class="pointer-events-none absolute left-1/2 top-[9.4rem] z-10 hidden -translate-x-1/2 rounded-full border border-slate-700 bg-slate-950/70 px-3 py-1 text-[11px] text-slate-300 backdrop-blur lg:bottom-3 lg:top-auto lg:block">Tap anywhere in Bangkok to drop a destination pin</div>
 
@@ -643,7 +644,7 @@ function drawRoutes(){
     k+=`<g class="mk" data-x="${A[0].toFixed(1)}" data-y="${A[1].toFixed(1)}"><circle r="9" fill="#34d399" class="pulse" opacity=".5"/><circle r="6.2" fill="#060a10" stroke="#34d399" stroke-width="2.4"/><circle r="2.2" fill="#34d399"/></g>`;
     k+=`<g class="mk" data-x="${B[0].toFixed(1)}" data-y="${B[1].toFixed(1)}"><circle r="12" fill="${a.hex}" class="pulse" opacity=".4"/><path d="M0 0C-6.5-8-9-12.5-9-16a9 9 0 0 1 18 0c0 3.5-2.5 8-9 16Z" transform="translate(0 0)" fill="${a.hex}" stroke="#060a10" stroke-width="1.5"/><circle cy="-16" r="3.4" fill="#060a10"/></g>`;
   }
-  if(!a){const dot=(P,col)=>`<g class="mk" data-x="${P.xy[0].toFixed(1)}" data-y="${P.xy[1].toFixed(1)}"><circle r="9" fill="${col}" class="pulse" opacity=".5"/><circle r="6.2" fill="#060a10" stroke="${col}" stroke-width="2.4"/><circle r="2.2" fill="${col}"/></g>`,A0=endpoint(state.A),B0=endpoint(state.B);if(A0)k+=dot(A0,'#34d399');if(B0)k+=dot(B0,'#38bdf8')}
+  if(!a){const dot=(P,col)=>`<g class="mk" data-x="${P.xy[0].toFixed(1)}" data-y="${P.xy[1].toFixed(1)}"><circle r="9" fill="${col}" class="pulse" opacity=".5"/><circle r="6.2" fill="#060a10" stroke="${col}" stroke-width="2.4"/><circle r="2.2" fill="${col}"/></g>`,A0=endpoint(state.A),B0=endpoint(state.B);if(A0)k+=dot(A0,'#34d399');if(B0)k+=dot(B0,'#38bdf8');if(EXTRA.me&&state.A!=='me'&&state.B!=='me')k+=dot(EXTRA.me,'#38bdf8')}
   m.innerHTML=k;refreshDeps();scaleDeps();
 }
 function selectRoute(id,o={}){setTimeout(()=>{const cm=$('#cmp');if(cm&&state.routes.length)cm.innerHTML=cmpStrip()},0);
@@ -1090,7 +1091,7 @@ const DIRICON={start:'straight',left:'left',right:'right',uturn:'left',park:'lea
 function startRide(id,mode='demo'){
   const r=state.routes.find(x=>x.id===id);if(!r)return;
   if(state.tab!=='map')setTab('map');
-  ride={mode,liveS:0,gps:null,lt:[],lh:[],jit:0,r,s:0,last:performance.now(),speed:0,mult:mode==='live'?1:state.mult,sec:0,ann:new Set(),holes:new Set(),warned:new Set(),hudAt:0,weatherWarned:false};
+  ride={mode,liveS:0,gps:null,gpsSpeed:0,gpsAt:0,reroutedOnce:false,lt:[],lh:[],jit:0,r,s:0,last:performance.now(),speed:0,mult:mode==='live'?1:state.mult,sec:0,ann:new Set(),holes:new Set(),warned:new Set(),hudAt:0,weatherWarned:false};
   state.active=id;drawRoutes();$$('.route-card').forEach(c=>c.classList.toggle('is-active',c.dataset.route===id));
   if(mode==='live')liveStart();document.body.classList.add('riding');['#planner','#cards-wrap','#mapHint'].forEach(s=>{const e=$(s);e&&(e.hidden=true)});$('#hud').hidden=false;$('#multGrp').hidden=$('#demoLbl').hidden=$('[data-act=skip]').hidden=mode==='live';
   $('#rider').innerHTML=`<path id="trail" class="route-line" data-sw="5.5" stroke="#ffffff" opacity=".95" style="filter:drop-shadow(0 0 6px #3dff8f)"/><g class="mk" id="rdr" data-x="0" data-y="0"><circle r="18" fill="#3dff8f" class="pulse" opacity=".4"/><circle r="11.5" fill="#060a10" stroke="#3dff8f" stroke-width="2.6"/><g id="rdrA"><path d="M0-6.8 5.2 5.2 0 2.7-5.2 5.2Z" fill="#3dff8f"/></g></g>`;refreshDeps();
@@ -1107,7 +1108,7 @@ function spark(vals,idx){
 }
 function rideLoop(now){
   if(!ride)return;const R=ride,r=R.r,dt=Math.min(.1,(now-R.last)/1000);R.last=now;
-  if(R.mode==='live'){R.speed=lerp(R.speed,R.gps?R.gps.speed:0,.2);R.s=Math.max(R.s,Math.min(r.len,R.liveS));R.sec+=dt}else{R.speed=lerp(R.speed,Math.max(8,r.speed+Math.sin(now/1700)*1.5+Math.sin(now/530)*.5),.04);
+  if(R.mode==='live'){const fresh=R.gpsAt&&now-R.gpsAt<7000&&Number.isFinite(R.gpsSpeed),target=fresh?R.gpsSpeed:0,a=1-Math.exp(-dt*(fresh?2.8:.5));R.speed=Number.isFinite(R.speed)?lerp(R.speed,target,a):target;R.s=Math.max(R.s,Math.min(r.len,R.liveS));R.sec+=dt}else{R.speed=lerp(R.speed,Math.max(8,r.speed+Math.sin(now/1700)*1.5+Math.sin(now/530)*.5),.04);
   R.s=Math.min(r.len,R.s+R.speed/3600*dt*R.mult*PX/TORT);R.sec+=dt*R.mult;}
   const P=pointAt(r,R.s),f=R.s/r.len,rd=$('#rdr');
   if(rd){rd.dataset.x=P.x.toFixed(1);rd.dataset.y=P.y.toFixed(1);rd.setAttribute('transform',`translate(${P.x.toFixed(1)} ${P.y.toFixed(1)}) scale(${(1/cam.k).toFixed(4)})`);$('#rdrA').setAttribute('transform',`rotate(${P.ang.toFixed(0)})`)}
@@ -1304,7 +1305,8 @@ function rate(t){
   const bikeFacility=!bikeAllowed?0:separated||hw==='cycleway'||(hw==='path'&&bikeExplicit)?2:markedLane?1:0,greenway=bikeAllowed&&(hw==='cycleway'||(hw==='path'&&bikeFacility===2));
   const surface=String(t.surface||'').toLowerCase(),smoothness=String(t.smoothness||'').toLowerCase(),surfaceKnown=Object.prototype.hasOwnProperty.call(SURFACE_RISK,surface),smoothnessKnown=Object.prototype.hasOwnProperty.call(SMOOTHNESS_RISK,smoothness),surfaceRisk=SURFACE_RISK[surface]??0,smoothnessRisk=SMOOTHNESS_RISK[smoothness]??0,tracktypeRisk=/^grade[1-5]$/.test(t.tracktype||'')?Math.max(0,(Number(t.tracktype.slice(-1))-1)*.08):0;
   const w=CLSW[hw]!=null?CLSW[hw]:1.3,major=w>=3,brg=!!t.bridge&&t.bridge!=='no',fast=t.motorroad==='yes'||t.expressway==='yes',speedRisk=ms==null?(off ? .12 : .3):clamp((ms-20)/65,0,1),roadExposure=clamp(w*(1+Math.max(0,lanes-2)*.32)*(fast?1.1:1)/5,0,1),sv=ms==null?0:ms<=30?2:ms<=50?1:0,cls=roadExposure>=.68?0:roadExposure>=.32?1:2;
-  let risk=.55*roadExposure+.45*speedRisk;
+  const hr=new Date().getHours(),rush=(hr>=7&&hr<10)||(hr>=16&&hr<20),offpeak=!rush&&!(hr>=10&&hr<16),congBase={motorway:.75,motorway_link:.6,trunk:.7,trunk_link:.6,primary:.62,primary_link:.5,secondary:.5,secondary_link:.42,tertiary:.38,tertiary_link:.3,unclassified:.25,residential:.2,living_street:.08,service:.1,track:.08,cycleway:.02,path:.02,footway:.02,pedestrian:.05}[hw]??.3,congestion=clamp(congBase*(rush?1.4:offpeak?.7:1),0,1);
+  let risk=.55*roadExposure+.45*speedRisk+(bikeFacility<2?congestion*.16:0);
   if(bikeFacility===2)risk*=.18;else if(bikeFacility===1)risk*=.52;else if(greenway)risk*=.4;
   if(brg&&major&&bikeFacility<2)risk+=.12;
   if(fast&&bikeFacility<2)risk=Math.max(risk,.95);
@@ -1314,7 +1316,7 @@ function rate(t){
   risk+=surfaceRisk*.45+smoothnessRisk*.35+tracktypeRisk;
   if((new Date().getHours()<6||new Date().getHours()>=19)&&t.lit==='no')risk+=.1;
   risk=clamp(risk,0,1);
-  return{name:t.name||t['name:en']||t.ref||(hw?hw.replace(/_/g,' ')+' (unnamed)':'Unnamed'),hw,ms,inf:!hasSpeed&&ms!=null,lanes,lanesInf:!hasLanes,bridge:brg,major,bike:bikeFacility,bikeFacility,bikeAllowed,bicycle,access,conditionalAccess,greenway,surface,surfaceKnown,surfaceRisk,smoothness,smoothnessKnown,smoothnessRisk,tracktypeRisk,accessLimited:bicycle==='destination'||access==='destination',spd:sv,cls,risk};}
+  return{name:t.name||t['name:en']||t.ref||(hw?hw.replace(/_/g,' ')+' (unnamed)':'Unnamed'),hw,ms,inf:!hasSpeed&&ms!=null,lanes,lanesInf:!hasLanes,bridge:brg,major,bike:bikeFacility,bikeFacility,bikeAllowed,bicycle,access,conditionalAccess,greenway,surface,surfaceKnown,surfaceRisk,smoothness,smoothnessKnown,smoothnessRisk,tracktypeRisk,accessLimited:bicycle==='destination'||access==='destination',spd:sv,cls,congestion,congLabel:rush?'heavy traffic':offpeak?'light traffic':'moderate traffic',risk};}
 const hav=(a,b)=>kmBetween(a[0],a[1],b[0],b[1])*1000;
 /* Fast path: OSRM tells us exactly which OSM nodes each route runs over. One small Overpass query returns only the ways
    that contain those nodes (tags + node lists, no geometry), and every route segment is matched exactly by node pair. */
@@ -1347,7 +1349,7 @@ async function annotate(rs,note){
 }
 const TILE=.01,TILES=new Map(),SKIP='steps|corridor|platform|proposed|construction|elevator|raceway|bus_guideway|bridleway';
 // Keep safety planning bounded: a route must never wait indefinitely on one OSM mirror.
-const SAFETY_SCAN_LIMIT=10000, TILE_REQUEST_LIMIT=7000;
+const SAFETY_SCAN_LIMIT=10000, TILE_REQUEST_LIMIT=5000;
 /* One small Overpass query per ~1 km tile, tried across several mirrors, cached for the session.
    Big around-polyline queries are what time out; small bbox tiles are cheap for the server. */
 const TKEEP=['highway','name','name:en','ref','maxspeed','maxspeed:forward','lanes','bicycle','bicycle:conditional','access','access:conditional','cycleway','cycleway:left','cycleway:right','cycleway:both','oneway','oneway:bicycle','bridge','motorroad','expressway','junction','segregated','surface','smoothness','tracktype','lit'];
@@ -1361,7 +1363,7 @@ function hedge(q,errs){return new Promise((res,rej)=>{const cs=[],n=Math.min(3,M
   const go=()=>{if(done||next>=n)return;clearTimeout(timer);const u=MIRRORS[(st+next++)%MIRRORS.length],c=new AbortController();cs.push(c);const tm=setTimeout(()=>c.abort(),TILE_REQUEST_LIMIT);
     fetch(u+'?data='+encodeURIComponent(q),{signal:c.signal}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(j=>{if(!j||!Array.isArray(j.elements)||(!j.elements.length&&j.remark))throw new Error('busy');fin(true,j)})
     .catch(e=>{if(done)return;let h='?';try{h=new URL(u).host}catch(x){}errs.push(h+': '+((e&&e.message)||'blocked'));if(++fails>=n)fin(false,new Error('all mirrors failed'));else go()}).finally(()=>clearTimeout(tm));
-    timer=setTimeout(go,1400)};
+    timer=setTimeout(go,1100)};
   go()})}
 function fetchTile(ti,tj,errs){
   const key=ti+'_'+tj;if(TILES.has(key))return TILES.get(key);
@@ -1373,7 +1375,7 @@ const pad=.0004,south=ti*TILE-pad,west=tj*TILE-pad,north=(ti+1)*TILE+pad,east=(t
   TILES.set(key,pr);pr.catch(()=>TILES.delete(key));return pr}
 /* Start loading road tiles for the first routes while the alternatives are still being planned */
 function corridor(rts){const ks=new Map();rts.forEach(r=>sample(r,200).forEach(([la,ln])=>{const a=Math.floor(la/TILE),b=Math.floor(ln/TILE),fa=la/TILE-a,fb=ln/TILE-b,da=fa<.32?-1:fa>.68?1:0,db=fb<.32?-1:fb>.68?1:0;[[0,0],[da,0],[0,db],[da,db]].forEach(([i,j])=>ks.set((a+i)+'_'+(b+j),[a+i,b+j]))}));return[...ks.values()]}
-function prefetch(rts){const e=[];pool(corridor(rts),6,([a,b])=>fetchTile(a,b,e))}
+function prefetch(rts){const e=[];pool(corridor(rts),8,([a,b])=>fetchTile(a,b,e))}
 /* Own safety router: street graph from the cached road tiles + Dijkstra, cost = length x (1 + 8 x risk).
    Risk uses mapped bicycle access, cycleway separation, road class, lane count, posted or clearly estimated speed, surface and smoothness. It does not use live traffic or crash data.
    The path is snapped to real roads by the bike router via waypoints, then scored like every other route. */
@@ -1382,7 +1384,7 @@ async function safeRoute(A,B,rts){
   // Never build a safety graph from a timed-out subset of tiles. A partial graph
   // can silently route through gaps and was the source of "partly mapped" results.
   const keys=corridor(rts), load=async([a,b])=>{try{return await fetchTile(a,b,errs)}catch(e){return null}};
-  let results=await pool(keys,6,load);
+  let results=await pool(keys,8,load);
   const missing=keys.filter((_,i)=>!results[i]);
   if(missing.length) {
     const retry=await pool(missing,3,load);
@@ -1416,7 +1418,7 @@ async function annotateTiles(rs,note){
   // batch after an early mirror failure: that created the old "partly mapped"
   // state even when the next mirror would have answered successfully.
   const load=async([ti,tj])=>{try{return await fetchTile(ti,tj,errs)}catch(e){return null}};
-  let res=await pool(list,6,async key=>{const r=await load(key);done++;note&&note(done,list.length);return r});
+  let res=await pool(list,8,async key=>{const r=await load(key);done++;note&&note(done,list.length);return r});
   for(let pass=0;pass<1;pass++){
     const missing=list.filter((_,i)=>!res[i]);
     if(!missing.length)break;
@@ -1440,7 +1442,7 @@ function derive(R,att,pos){const n=att.length,acc=Array.from({length:12},()=>[0,
   R.risk=mean*.65+worst*.35;R.majorPct=pc(a=>a.major&&a.bike<2);R.bridgePct=pc(a=>a.bridge&&a.major);R.unmatched=Math.round(att.filter(a=>!a).length/L*100);
   R.safety=clamp(Math.round(96-R.risk*90),5,96);if(R.majorPct>=50)R.safety=Math.min(R.safety,45);else if(R.majorPct>=30)R.safety=Math.min(R.safety,60);
   if(R.unmatched>=40)R.safety=Math.min(R.safety,50);R.lanePct=pc(a=>a.bike===2);R.facilityPct=pc(a=>a.bikeFacility>0);R.greenwayPct=pc(a=>a.greenway);R.surfaceCoverage=pc(a=>a.surfaceKnown);R.smoothnessCoverage=pc(a=>a.smoothnessKnown);R.conditionalPct=pc(a=>a.conditionalAccess);R.roughSurfacePct=pc(a=>a.surfaceRisk>=.2||a.smoothnessRisk>=.2);R.tagged=pc(a=>a.ms!=null&&!a.inf);R.slowPct=pc(a=>a.ms!=null&&a.ms<=40);
-  const gk=R.km/L,roads=[];att.forEach(a=>{const nm=a?a.name:'Unmapped path',ms=a?a.ms:null,surface=a?a.surface:'',smoothness=a?a.smoothness:'',lanes=a?a.lanes:1,lanesInf=a?a.lanesInf:true,l=roads[roads.length-1];if(l&&l.name===nm&&l.ms===ms&&l.surface===surface&&l.smoothness===smoothness&&l.lanes===lanes)l.km+=gk;else roads.push({name:nm,ms,km:gk,inf:a?a.inf:false,lanes,lanesInf,surface,smoothness})});
+  const gk=R.km/L,roads=[];att.forEach(a=>{const nm=a?a.name:'Unmapped path',ms=a?a.ms:null,surface=a?a.surface:'',smoothness=a?a.smoothness:'',cong=a?a.congLabel:'',lanes=a?a.lanes:1,lanesInf=a?a.lanesInf:true,l=roads[roads.length-1];if(l&&l.name===nm&&l.ms===ms&&l.surface===surface&&l.smoothness===smoothness&&l.cong===cong&&l.lanes===lanes)l.km+=gk;else roads.push({name:nm,ms,km:gk,inf:a?a.inf:false,lanes,lanesInf,surface,smoothness,cong})});
   R.roads=roads;R.flyovers=new Set(att.filter(a=>a&&a.bridge).map(a=>a.name)).size;
   R.hot=[];R.hotRoads=[];if(pos){const P=i=>proj(pos[i][0],pos[i][1]);let cur=null;
     att.forEach((a,i)=>{const hot=a&&a.risk>=.55&&a.bike<2;
@@ -1483,7 +1485,7 @@ async function loadReal(fit){
     if(state.active==='safest')state.active='scenic';
     state.loading='';state.routes=[fast,scen,pend];state.routes.forEach(r=>r.delta=r.mins-fast.mins);
     renderCards();drawRoutes();typeInsight();setTimeout(scrollToActive,30);if(fit)fitView(allPts(),800);
-    const sr=safeRoute(A,B,[d[0],s2[0]]).catch(e=>{console.error(e);return null});elevInto(fast,d[0]);
+    prefetch([d[0],s2[0]]);const sr=safeRoute(A,B,[d[0],s2[0]]).catch(e=>{console.error(e);return null});elevInto(fast,d[0]);
     const[o2,...xs]=await c.rest;if(tok!==lrTok)return;
     const all=[d[0],s2[0]],key=r=>Math.round(r.distance/25)+'_'+Math.round(r.duration/20),seen=all.map(key);
     [...d.slice(1,2),...o2.slice(0,1),...xs.map(x=>x[0]).filter(Boolean)].forEach(r=>{if(!seen.includes(key(r))&&r.distance<d[0].distance*1.8+2000&&all.length<6){seen.push(key(r));all.push(r)}});
@@ -1519,7 +1521,7 @@ function showErr(m){const e=$('#err');e.hidden=false;e.innerHTML=`<div class="fl
 function roadsPanel(r){
   if(!r.roads)return `<div class="mt-3 rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 text-[11.5px] leading-snug text-slate-400">No road tags were matched for this route, so its safety score is not verified.</div>`;
   const match=r.tiles?.match==='exact-node-pairs'?'exact OSM node-pair match':'nearby OSM geometry match';
-  return `<div class="mt-3"><div class="eyebrow mb-1">Road evidence · ${match} · ${r.tiles?r.tiles.ways.toLocaleString()+' OSM ways':'OpenStreetMap'}</div><div class="scroll-thin max-h-44 divide-y divide-slate-800 overflow-y-auto">${r.roads.slice(0,40).map(x=>`<div class="flex items-center gap-2 py-1.5 text-[12px]"><span class="min-w-0 flex-1 truncate font-semibold text-slate-100">${esc(x.name)}</span><span class="text-[10.5px] text-slate-500">${x.lanes>1?(x.lanesInf?'~':'')+x.lanes+' lanes · ':''}${x.km.toFixed(1)} km${x.surface?' · '+esc(x.surface):''}${x.smoothness?' · '+esc(x.smoothness):''}</span><span class="shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold ${x.ms!=null?(x.inf?'border-slate-600 border-dashed text-amber-200/80':'border-amber-400/50 text-amber-200'):'border-slate-700 text-slate-500'}">${x.ms!=null?(x.inf?'~':'')+x.ms+' km/h':'speed untagged'}</span></div>`).join('')}</div><p class="mt-1.5 text-[10.5px] leading-snug text-slate-500">Source: OpenStreetMap contributors. Tilded speeds and lane counts are estimates where tags are missing. Surface and smoothness appear only when mapped. No live traffic or crash-history feed is available; this score is route-tag evidence, not a safety guarantee.</p></div>`}
+  return `<div class="mt-3"><div class="eyebrow mb-1">Road evidence · ${match} · ${r.tiles?r.tiles.ways.toLocaleString()+' OSM ways':'OpenStreetMap'}</div><div class="scroll-thin max-h-44 divide-y divide-slate-800 overflow-y-auto">${r.roads.slice(0,40).map(x=>`<div class="flex items-center gap-2 py-1.5 text-[12px]"><span class="min-w-0 flex-1 truncate font-semibold text-slate-100">${esc(x.name)}</span><span class="text-[10.5px] text-slate-500">${x.lanes>1?(x.lanesInf?'~':'')+x.lanes+' lanes · ':''}${x.km.toFixed(1)} km${x.cong?' · typical '+esc(x.cong):''}${x.surface?' · '+esc(x.surface):''}${x.smoothness?' · '+esc(x.smoothness):''}</span><span class="shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold ${x.ms!=null?(x.inf?'border-slate-600 border-dashed text-amber-200/80':'border-amber-400/50 text-amber-200'):'border-slate-700 text-slate-500'}">${x.ms!=null?(x.inf?'~':'')+x.ms+' km/h':'speed untagged'}</span></div>`).join('')}</div><p class="mt-1.5 text-[10.5px] leading-snug text-slate-500">Source: OpenStreetMap contributors. Tilded speeds and lane counts are estimates where tags are missing. Surface and smoothness appear only when mapped. No live traffic or crash-history feed is available; this score is route-tag evidence, not a safety guarantee.</p></div>`}
 function safeBadges(r){if(!r.real)return safeBadge('alert','Demo geometry: no real road tags');
  return safeBadge(r.majorPct>=30?'alert':'car',`${r.majorPct}% on major roads without a mapped protected facility`+(r.bridgePct?` · ${r.bridgePct}% on flyovers or bridges`:''))
   +(r.hotRoads&&r.hotRoads.length?safeBadge('alert','Higher-stress stretches (red on map): '+r.hotRoads.slice(0,3).join(', ')):'')
@@ -1540,8 +1542,9 @@ function liveStart(){const R=ride;if(!navigator.geolocation){toast('No GPS here.
     R.jit=lerp(R.jit,m,.5);if(m>4&&R.gps&&R.gps.speed>5&&performance.now()-(R.lastHole||0)>2500){R.lastHole=performance.now();const P=pointAt(r,R.s);R.lh.push({t:clamp(R.s/r.len,0,1),peak:+m.toFixed(1),near:nearestPoi(P.x,P.y).n,x:P.x,y:P.y});sfx.warn();toast('Bump logged','warn')}};addEventListener('devicemotion',R.onm)};
   if(DM&&DM.requestPermission)DM.requestPermission().then(p=>p==='granted'?att():toast('Motion access denied: no bump data','info')).catch(()=>{});else if(DM)att();
   R.wid=navigator.geolocation.watchPosition(p=>{const r=R.r,c=p.coords;R.cur=[c.latitude,c.longitude,Number.isFinite(c.accuracy)&&c.accuracy>0?c.accuracy:Infinity];const [x,y]=proj(c.latitude,c.longitude),t=performance.now();let bi=0,bd=1e9;for(let i=0;i<r.pts.length;i++){const d=Math.hypot(r.pts[i][0]-x,r.pts[i][1]-y);if(d<bd){bd=d;bi=i}}
-    const sp=c.speed!=null&&c.speed>=0?c.speed*3.6:(R.lf?Math.hypot(x-R.lf.x,y-R.lf.y)/PX/((t-R.lf.t)/3.6e6):0);R.lf={x,y,t};R.gps={speed:sp};R.liveS=Math.max(R.liveS,r.cum[bi]);const dest=[r.B.lat,r.B.lng],destMeters=hav([c.latitude,c.longitude],dest),arrivalRadius=Math.max(30,Math.min(60,R.cur[2]));R.destinationFixes=(Number.isFinite(R.cur[2])&&R.cur[2]<=80&&destMeters<=arrivalRadius)?(R.destinationFixes||0)+1:0;if(R.destinationFixes>=2){R.liveS=r.len;R.s=r.len;finishRide(false);return}
-    if(bd>2.4){if(!R.offSince){R.offSince=t;R.off=1;toast('Off route. Rechecking your position…','warn')}else if(t-R.offSince>=3000&&t-(R.lastRerouteAttempt||0)>=8000)rerouteLive(R,c.latitude,c.longitude)}else{R.offSince=0;R.off=0}},
+    let sp=(c.speed!=null&&Number.isFinite(c.speed)&&c.speed>=0)?c.speed*3.6:(R.lf&&t>R.lf.t?Math.hypot(x-R.lf.x,y-R.lf.y)/PX/((t-R.lf.t)/3.6e6):NaN);if(!Number.isFinite(sp))sp=R.gpsSpeed!=null?R.gpsSpeed:0;R.gpsSpeed=clamp(sp,0,55);R.gpsAt=t;R.lf={x,y,t};R.gps={speed:R.gpsSpeed};R.liveS=Math.max(R.liveS,r.cum[bi]);
+    if(!R.reroutedOnce&&r.ll&&r.ll.length&&hav([c.latitude,c.longitude],r.ll[0])>150){R.reroutedOnce=true;rerouteLive(R,c.latitude,c.longitude)}const dest=[r.B.lat,r.B.lng],destMeters=hav([c.latitude,c.longitude],dest),arrivalRadius=Math.max(30,Math.min(60,R.cur[2]));R.destinationFixes=(Number.isFinite(R.cur[2])&&R.cur[2]<=80&&destMeters<=arrivalRadius)?(R.destinationFixes||0)+1:0;if(R.destinationFixes>=2){R.liveS=r.len;R.s=r.len;finishRide(false);return}
+    if(bd>2.4){if(!R.offSince){R.offSince=t;R.off=1;toast('Off route. Rechecking your position…','warn')}else if(t-R.offSince>=1500&&t-(R.lastRerouteAttempt||0)>=5000)rerouteLive(R,c.latitude,c.longitude)}else{R.offSince=0;R.off=0}},
     er=>toast(er.code===1?'Location permission denied. Use Demo ride instead.':'GPS unavailable here','warn'),{enableHighAccuracy:true,maximumAge:1000,timeout:20000})}
 /*__PART_D__*/
 /* ============================================================
@@ -1561,6 +1564,13 @@ function populateSelects(){const a=endpoint(state.A),b=endpoint(state.B);if(docu
 function scrollToActive(){
   if(innerWidth>=1024)return;const cw=$('#cards'),c=$(`.route-card[data-route="${state.active}"]`);if(c)cw.scrollTo({left:c.offsetLeft-(cw.clientWidth-c.offsetWidth)/2,behavior:'auto'});
 }
+function warmNearby(la,ln){const ti=Math.floor(la/TILE),tj=Math.floor(ln/TILE),ks=[];for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)ks.push([ti+a,tj+b]);setTimeout(()=>{pool(ks,3,([a,b])=>fetchTile(a,b,[]))},3500)}
+function locateMe(interactive){if(!navigator.geolocation){if(interactive)toast('No GPS available in this browser','warn');return}
+  if(interactive)toast('Finding your location…','info');
+  navigator.geolocation.getCurrentPosition(p=>{const la=p.coords.latitude,ln=p.coords.longitude;EXTRA.me={id:'me',n:'My location',th:'ตำแหน่งของคุณ',lat:la,lng:ln,xy:proj(la,ln),t:'pin'};drawRoutes();
+    if(!state.A&&!ride){state.A='me';populateSelects();replan(false)}
+    if(!ride){const r=viewRect(),k=3.4;flyTo(r.width/2-EXTRA.me.xy[0]*k,r.height*.62-EXTRA.me.xy[1]*k,k,900)}
+    warmNearby(la,ln)},er=>{if(interactive)toast(er.code===1?'Allow location access to center the map on your position.':'Could not get your location right now.','warn')},{enableHighAccuracy:true,timeout:9000,maximumAge:20000})}
 function replan(fit=true){if(PHONE)return;
   populateSelects();++lrTok;state.routes=[];state.loading='';state.fail='';
   const A=endpoint(state.A),B=endpoint(state.B);
@@ -1619,6 +1629,7 @@ document.addEventListener('click',e=>{
     case 'zin':zoomCenter(1.5);break;
     case 'zout':zoomCenter(1/1.5);break;
     case 'fit':if(ride){state.follow=true}else fitView(allPts(),700);sfx.tap();break;
+    case 'locate':locateMe(true);sfx.tap();break;
     case 'skip':if(ride){ride.sec=Math.max(ride.sec,ride.r.mins*60*(.97+Math.random()*.08));ride.s=ride.r.len}break;
     case 'end':finishRide(true);break;
     case 'voice-toggle':state.voice=!state.voice;store.set('voice',state.voice);renderVoiceUI();sfx.tap();break;
@@ -1669,7 +1680,7 @@ function init(){if(PHONE){document.body.classList.add('phone');setTimeout(phoneB
   requestAnimationFrame(()=>{if(!doFit()){const ro=new ResizeObserver(()=>{if(doFit())ro.disconnect()});ro.observe(svg)}});
   setTimeout(scrollToActive,60);
 }
-init();loadReal(true);
+init();locateMe(false);loadReal(true);
 })();
 </script>
 
