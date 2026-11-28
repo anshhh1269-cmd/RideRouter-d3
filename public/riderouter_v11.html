@@ -1095,7 +1095,7 @@ function startRide(id,mode='demo'){
   state.active=id;drawRoutes();$$('.route-card').forEach(c=>c.classList.toggle('is-active',c.dataset.route===id));
   if(mode==='live')liveStart();document.body.classList.add('riding');['#planner','#cards-wrap','#mapHint'].forEach(s=>{const e=$(s);e&&(e.hidden=true)});$('#hud').hidden=false;$('#multGrp').hidden=$('#demoLbl').hidden=$('[data-act=skip]').hidden=mode==='live';
   $('#rider').innerHTML=`<path id="trail" class="route-line" data-sw="5.5" stroke="#ffffff" opacity=".95" style="filter:drop-shadow(0 0 6px #3dff8f)"/><g class="mk" id="rdr" data-x="0" data-y="0"><circle r="18" fill="#3dff8f" class="pulse" opacity=".4"/><circle r="11.5" fill="#060a10" stroke="#3dff8f" stroke-width="2.6"/><g id="rdrA"><path d="M0-6.8 5.2 5.2 0 2.7-5.2 5.2Z" fill="#3dff8f"/></g></g>`;refreshDeps();
-  const P=pointAt(r,0),rc=viewRect(),k=3.4;state.follow=false;flyTo(rc.width/2-P.x*k,rc.height*.6-P.y*k,k,1100);setTimeout(()=>{if(ride)state.follow=true},1200);
+  const P=pointAt(r,0),rc=viewRect(),k=5.2;state.follow=true;flyTo(rc.width/2-P.x*k,rc.height*.58-P.y*k,k,650);
   $$('.multbtn').forEach(b=>b.classList.toggle('bg-emerald-400/20',+b.dataset.mult===state.mult));$$('.multbtn').forEach(b=>b.classList.toggle('text-emerald-200',+b.dataset.mult===state.mult));
   $('#hBar').style.background=r.hex;
   sfx.start();refreshWeather(true);clearInterval(weatherTimer);weatherTimer=setInterval(()=>refreshWeather(false),15*60*1000);Voice.say(state.lang==='th'?`เริ่มปั่นไป${r.B.th||r.B.n} ระยะทาง ${r.km.toFixed(1)} กิโลเมตร ประมาณ ${r.mins} นาที`:`Starting ${r.name} to ${r.B.n}. ${r.km.toFixed(1)} kilometres, about ${r.mins} minutes.`);
@@ -1284,7 +1284,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='selA
 /* ---- real routing: bike router + OpenStreetMap road tags + elevation ---- */
 const BIKE='https://routing.openstreetmap.de/routed-bike/route/v1/driving/',llq=(...p)=>p.map(a=>a[1].toFixed(5)+','+a[0].toFixed(5)).join(';');
 let annOK=true;
-function routeManeuverPenalty(route){let penalty=0,walked=0,lastTurn=null;for(const leg of route.legs||[])for(const step of leg.steps||[]){const m=step.maneuver||{},mod=m.modifier||'',dir=/uturn/.test(mod)||m.type==='uturn'?'uturn':/left/.test(mod)?'left':/right/.test(mod)?'right':null,name=(step.name||'').trim().toLowerCase();if(dir==='uturn')penalty+=walked<250?240:90;else if(lastTurn&&dir&&dir!==lastTurn.dir&&name&&name===lastTurn.name&&walked-lastTurn.at<=55)penalty+=180;if(dir)lastTurn={dir,name,at:walked};walked+=Number(step.distance)||0}return penalty}
+function routeManeuverPenalty(route){let penalty=0,walked=0,lastTurn=null,recent=[];for(const leg of route.legs||[])for(const step of leg.steps||[]){const m=step.maneuver||{},mod=m.modifier||'',dir=/uturn/.test(mod)||m.type==='uturn'?'uturn':/left/.test(mod)?'left':/right/.test(mod)?'right':null,name=(step.name||'').trim().toLowerCase(),distance=Number(step.distance)||0;if(dir==='uturn')penalty+=5000;else if(lastTurn&&dir&&dir!==lastTurn.dir&&name&&name===lastTurn.name&&walked-lastTurn.at<=55)penalty+=500;if(name&&name!=='the path'&&name!=='unnamed'){const previous=recent.find(x=>x.name===name);if(previous&&walked-previous.at<=900)penalty+=2200;recent=[{name,at:walked},...recent.filter(x=>x.name!==name)].slice(0,5)}if(dir)lastTurn={dir,name,at:walked};walked+=distance}return penalty}
 async function osrm(p,alt){
   const q=BIKE+llq(...p)+'?overview=full&geometries=geojson&steps=true&alternatives='+(alt?'true':'false');let j;
   if(annOK){try{j=await jf(q+'&annotations=nodes,distance')}catch(e){if(/^400$/.test((e&&e.message)||''))annOK=false;j=await jf(q)}}else j=await jf(q);
@@ -1326,7 +1326,7 @@ async function annotateNodes(rs){
   const ids=new Set();segs.forEach(g=>g.pairs.forEach(q=>{ids.add(q[0]);ids.add(q[1])}));
   let south=90,west=180,north=-90,east=-180;for(const r of rs)for(const[lon,lat]of r.geometry.coordinates){south=Math.min(south,lat);north=Math.max(north,lat);west=Math.min(west,lon);east=Math.max(east,lon)}
   const bbox=[Math.max(13.35,south-.01),Math.max(100.25,west-.01),Math.min(14.05,north+.01),Math.min(101.03,east+.01)];
-  const j=await jf('/api/osm',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({nodes:[...ids],bbox})},12000);
+  const j=await jf('/api/osm',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({nodes:[...ids],bbox})},6200);
   const byPair=new Map(),byNode=new Map(),ways=j.elements.filter(e=>e.type==='way'&&e.nodes);
   const put=(k,a)=>{const o=byPair.get(k);if(!o||a.risk>o.risk)byPair.set(k,a)};
   for(const w of ways){const a=rate(w.tags||{});w.nodes.forEach((n,i)=>{if(ids.has(n)){let l=byNode.get(n);if(!l)byNode.set(n,l=[]);l.push(a)}if(i&&(ids.has(n)||ids.has(w.nodes[i-1]))){put(w.nodes[i-1]+'>'+n,a);put(n+'>'+w.nodes[i-1],a)}})}
@@ -1349,7 +1349,7 @@ async function annotate(rs,note){
 }
 const TILE=.01,TILES=new Map(),SKIP='steps|corridor|platform|proposed|construction|elevator|raceway|bus_guideway|bridleway';
 // Keep safety planning bounded: a route must never wait indefinitely on one OSM mirror.
-const SAFETY_SCAN_LIMIT=10000, TILE_REQUEST_LIMIT=5000;
+const SAFETY_SCAN_LIMIT=9000, TILE_REQUEST_LIMIT=3500;
 /* One small Overpass query per ~1 km tile, tried across several mirrors, cached for the session.
    Big around-polyline queries are what time out; small bbox tiles are cheap for the server. */
 const TKEEP=['highway','name','name:en','ref','maxspeed','maxspeed:forward','lanes','bicycle','bicycle:conditional','access','access:conditional','cycleway','cycleway:left','cycleway:right','cycleway:both','oneway','oneway:bicycle','bridge','motorroad','expressway','junction','segregated','surface','smoothness','tracktype','lit'];
@@ -1363,18 +1363,18 @@ function hedge(q,errs){return new Promise((res,rej)=>{const cs=[],n=Math.min(3,M
   const go=()=>{if(done||next>=n)return;clearTimeout(timer);const u=MIRRORS[(st+next++)%MIRRORS.length],c=new AbortController();cs.push(c);const tm=setTimeout(()=>c.abort(),TILE_REQUEST_LIMIT);
     fetch(u+'?data='+encodeURIComponent(q),{signal:c.signal}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(j=>{if(!j||!Array.isArray(j.elements)||(!j.elements.length&&j.remark))throw new Error('busy');fin(true,j)})
     .catch(e=>{if(done)return;let h='?';try{h=new URL(u).host}catch(x){}errs.push(h+': '+((e&&e.message)||'blocked'));if(++fails>=n)fin(false,new Error('all mirrors failed'));else go()}).finally(()=>clearTimeout(tm));
-    timer=setTimeout(go,1100)};
+    timer=setTimeout(go,850)};
   go()})}
 function fetchTile(ti,tj,errs){
   const key=ti+'_'+tj;if(TILES.has(key))return TILES.get(key);
 const pad=.0004,south=ti*TILE-pad,west=tj*TILE-pad,north=(ti+1)*TILE+pad,east=(tj+1)*TILE+pad,q=`[out:json][timeout:5];way["highway"]["highway"!~"^(${SKIP})$"](${south.toFixed(5)},${west.toFixed(5)},${north.toFixed(5)},${east.toFixed(5)});out tags geom qt;`;
   const pr=(async()=>{const c=await idbGet('v3_'+key);if(c&&Date.now()-c.t<6048e5)return hydrate(c.w);
-  let j;try{const params=new URLSearchParams({south:south.toFixed(5),west:west.toFixed(5),north:north.toFixed(5),east:east.toFixed(5)});j=await jf(`/api/osm?${params.toString()}`,{method:'GET',headers:{accept:'application/json'}},12000)}catch(proxyError){errs.push('RideRouter OSM proxy: '+((proxyError&&proxyError.message)||'unavailable'));j=await hedge(q,errs)}
+  let j;try{const params=new URLSearchParams({south:south.toFixed(5),west:west.toFixed(5),north:north.toFixed(5),east:east.toFixed(5)});j=await jf(`/api/osm?${params.toString()}`,{method:'GET',headers:{accept:'application/json'}},4200)}catch(proxyError){errs.push('RideRouter OSM proxy: '+((proxyError&&proxyError.message)||'unavailable'));j=await hedge(q,errs)}
     const w=j.elements.filter(x=>x.geometry&&x.geometry.length>1).map(x=>{const t={};TKEEP.forEach(k=>{if(x.tags&&x.tags[k]!=null)t[k]=x.tags[k]});return{t,g:x.geometry.map(p=>[+p.lat.toFixed(5),+p.lon.toFixed(5)])}});
     idbSet('v3_'+key,{t:Date.now(),w});return hydrate(w)})();
   TILES.set(key,pr);pr.catch(()=>TILES.delete(key));return pr}
 /* Start loading road tiles for the first routes while the alternatives are still being planned */
-function corridor(rts){const ks=new Map();rts.forEach(r=>sample(r,200).forEach(([la,ln])=>{const a=Math.floor(la/TILE),b=Math.floor(ln/TILE),fa=la/TILE-a,fb=ln/TILE-b,da=fa<.32?-1:fa>.68?1:0,db=fb<.32?-1:fb>.68?1:0;[[0,0],[da,0],[0,db],[da,db]].forEach(([i,j])=>ks.set((a+i)+'_'+(b+j),[a+i,b+j]))}));return[...ks.values()]}
+function corridor(rts,neighbors=true){const ks=new Map();rts.forEach(r=>sample(r,240).forEach(([la,ln])=>{const a=Math.floor(la/TILE),b=Math.floor(ln/TILE),fa=la/TILE-a,fb=ln/TILE-b,da=fa<.32?-1:fa>.68?1:0,db=fb<.32?-1:fb>.68?1:0,(neighbors?[[0,0],[da,0],[0,db],[da,db]]:[[0,0]]).forEach(([i,j])=>ks.set((a+i)+'_'+(b+j),[a+i,b+j]))}));return[...ks.values()]} 
 function prefetch(rts){const e=[];pool(corridor(rts),8,([a,b])=>fetchTile(a,b,e))}
 /* Own safety router: street graph from the cached road tiles + Dijkstra, cost = length x (1 + 8 x risk).
    Risk uses mapped bicycle access, cycleway separation, road class, lane count, posted or clearly estimated speed, surface and smoothness. It does not use live traffic or crash data.
@@ -1383,11 +1383,11 @@ async function safeRoute(A,B,rts){
   const errs=[],got=[],N=new Map(),P=[],adj=[],seen=new Set();
   // Never build a safety graph from a timed-out subset of tiles. A partial graph
   // can silently route through gaps and was the source of "partly mapped" results.
-  const keys=corridor(rts), load=async([a,b])=>{try{return await fetchTile(a,b,errs)}catch(e){return null}};
-  let results=await pool(keys,8,load);
+  const keys=corridor(rts,false), load=async([a,b])=>{try{return await fetchTile(a,b,errs)}catch(e){return null}};
+  let results=await pool(keys,10,load);
   const missing=keys.filter((_,i)=>!results[i]);
   if(missing.length) {
-    const retry=await pool(missing,3,load);
+    const retry=await pool(missing,4,load);
     let j=0;results=results.map(v=>v||retry[j++]);
   }
   results.forEach(t=>{if(t)got.push(t)});
@@ -1407,7 +1407,7 @@ async function safeRoute(A,B,rts){
     if(prev[t]<0&&s!==t)return Promise.resolve(null);
     const path=[];for(let u=t;u>=0;u=prev[u])path.push(P[u]);path.reverse();
     const vias=[];let acc=0;for(let i=1;i<path.length-1;i++){acc+=hav(path[i-1],path[i]);if(acc>=450&&vias.length<80){vias.push(path[i]);acc=0}}
-    const coords=[[A.lat,A.lng],...vias,[B.lat,B.lng]];return osrm(coords,true).then(r=>r[0]).catch(()=>osrm(coords,false).then(r=>r[0]))};
+    const coords=[[A.lat,A.lng],...vias,[B.lat,B.lng]];return osrm(coords,true).then(routes=>routes.find(r=>routeManeuverPenalty(r)<5000)||routes[0]).catch(()=>osrm(coords,false).then(routes=>routes.find(r=>routeManeuverPenalty(r)<5000)||routes[0]))};
   const[safe,bal]=await Promise.all([run(8),run(2.2)].map(p=>p.catch(()=>null)));return{safe,bal}}
 async function pool(items,n,fn){const out=new Array(items.length);let i=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const k=i++;try{out[k]=await fn(items[k])}catch(e){out[k]=null}}}));return out}
 async function annotateTiles(rs,note){
@@ -1417,14 +1417,10 @@ async function annotateTiles(rs,note){
   // Load every corridor tile, then retry only the misses. Never short-circuit the
   // batch after an early mirror failure: that created the old "partly mapped"
   // state even when the next mirror would have answered successfully.
-  const load=async([ti,tj])=>{try{return await fetchTile(ti,tj,errs)}catch(e){return null}};
-  let res=await pool(list,8,async key=>{const r=await load(key);done++;note&&note(done,list.length);return r});
-  for(let pass=0;pass<1;pass++){
-    const missing=list.filter((_,i)=>!res[i]);
-    if(!missing.length)break;
-    const retry=await pool(missing,3,async key=>{const r=await load(key);done++;note&&note(Math.min(done,list.length),list.length);return r});
-    let j=0;res=res.map(v=>v||retry[j++]);
-  }
+  const deadline=Date.now()+7600,load=async([ti,tj])=>{if(Date.now()>=deadline)return null;try{return await fetchTile(ti,tj,errs)}catch(e){return null}};
+  let res=await pool(list,10,async key=>{const r=await load(key);done++;note&&note(done,list.length);return r});
+  const missing=list.filter((_,i)=>!res[i]);
+  if(missing.length&&Date.now()<deadline-1200){const retry=await pool(missing,5,async key=>{const r=await load(key);done++;note&&note(Math.min(done,list.length),list.length);return r});let j=0;res=res.map(v=>v||retry[j++]);}
   const ok=res.filter(Boolean).length;
   if(!ok)throw new Error(`Road data unavailable (${[...new Set(errs)].slice(0,3).join(' | ')||'no reply'})`);
   const byKey=new Map(list.map(([ti,tj],i)=>[ti+'_'+tj,res[i]])),ways=res.filter(Boolean).reduce((a,t)=>a+t.length,0);
@@ -1485,8 +1481,8 @@ async function loadReal(fit){
     if(state.active==='safest')state.active='scenic';
     state.loading='';state.routes=[fast,scen,pend];state.routes.forEach(r=>r.delta=r.mins-fast.mins);
     renderCards();drawRoutes();typeInsight();setTimeout(scrollToActive,30);if(fit)fitView(allPts(),800);
-    prefetch([d[0],s2[0]]);const sr=safeRoute(A,B,[d[0],s2[0]]).catch(e=>{console.error(e);return null});elevInto(fast,d[0]);
-    const[o2,...xs]=await c.rest;if(tok!==lrTok)return;
+    const bounded=(promise,ms)=>Promise.race([promise,new Promise(resolve=>setTimeout(()=>resolve(null),ms))]);prefetch([d[0],s2[0]]);const sr=bounded(safeRoute(A,B,[d[0],s2[0]]).catch(e=>{console.error(e);return null}),2600);elevInto(fast,d[0]);
+    const[o2,...xs]=(await bounded(c.rest,1800))||[[]];if(tok!==lrTok)return;
     const all=[d[0],s2[0]],key=r=>Math.round(r.distance/25)+'_'+Math.round(r.duration/20),seen=all.map(key);
     [...d.slice(1,2),...o2.slice(0,1),...xs.map(x=>x[0]).filter(Boolean)].forEach(r=>{if(!seen.includes(key(r))&&r.distance<d[0].distance*1.8+2000&&all.length<6){seen.push(key(r));all.push(r)}});
     lrStep='safe routing';{const G=await sr;if(tok!==lrTok)return;[G&&G.safe,G&&G.bal].forEach(g=>{if(g&&g.distance<d[0].distance*1.9+1500&&!seen.includes(key(g))){seen.push(key(g));all.push(g)}})
@@ -1497,7 +1493,7 @@ async function loadReal(fit){
     }
     lrStep='road data';let ann=null,osmErr='';
     const note=(n,t)=>{const e=$('#roadProg');if(e)e.textContent=`Reading OpenStreetMap roads: tile ${n} of ${t}`};
-    try{ann=await annotate(all,note)}catch(e){osmErr=(e&&e.message)||'blocked';console.error(e)}
+    try{ann=await bounded(annotate(all,note),5200);if(!ann)osmErr='Road scan exceeded the 9-second planning budget; route safety is unverified.'}catch(e){osmErr=(e&&e.message)||'blocked';console.error(e)}
     if(tok!==lrTok)return;
     let idx=0,safe,bal=null,bi=-1,scenicIdx=1;
     if(ann){applyAnn(fast,ann,0);let scenicBest=-Infinity,scenicParkMatched=false;all.forEach((rt,i)=>{const T={km:rt.distance/1000};derive(T,ann.att[i]);const mins=Math.max(1,Math.round(rt.duration/60)),parkMatch=!!(sp.p&&rt.geometry.coordinates.some(([lo,la])=>hav([la,lo],[sp.p.lat,sp.p.lng])<80)),score=T.greenwayPct*1.4+T.safety*.38+Math.max(T.surfaceCoverage,T.smoothnessCoverage)*.08+(parkMatch?18:0)-Math.max(0,mins-fast.mins)*.55-routeManeuverPenalty(rt)*.2-(i===0?24:0);if(score>scenicBest){scenicBest=score;scenicIdx=i;scenicParkMatched=parkMatch}});const scenicCandidate=mkReal('scenic',all[scenicIdx],A,B,sp,scenicIdx);scenicCandidate.park=scenicParkMatched?sp.p:null;applyAnn(scenicCandidate,ann,scenicIdx);Object.assign(scen,scenicCandidate);elevInto(scen,all[scenicIdx]);let bs=-1e9;
@@ -1542,7 +1538,7 @@ function liveStart(){const R=ride;if(!navigator.geolocation){toast('No GPS here.
     R.jit=lerp(R.jit,m,.5);if(m>4&&R.gps&&R.gps.speed>5&&performance.now()-(R.lastHole||0)>2500){R.lastHole=performance.now();const P=pointAt(r,R.s);R.lh.push({t:clamp(R.s/r.len,0,1),peak:+m.toFixed(1),near:nearestPoi(P.x,P.y).n,x:P.x,y:P.y});sfx.warn();toast('Bump logged','warn')}};addEventListener('devicemotion',R.onm)};
   if(DM&&DM.requestPermission)DM.requestPermission().then(p=>p==='granted'?att():toast('Motion access denied: no bump data','info')).catch(()=>{});else if(DM)att();
   R.wid=navigator.geolocation.watchPosition(p=>{const r=R.r,c=p.coords;R.cur=[c.latitude,c.longitude,Number.isFinite(c.accuracy)&&c.accuracy>0?c.accuracy:Infinity];const [x,y]=proj(c.latitude,c.longitude),t=performance.now();let bi=0,bd=1e9;for(let i=0;i<r.pts.length;i++){const d=Math.hypot(r.pts[i][0]-x,r.pts[i][1]-y);if(d<bd){bd=d;bi=i}}
-    let sp=(c.speed!=null&&Number.isFinite(c.speed)&&c.speed>=0)?c.speed*3.6:(R.lf&&t>R.lf.t?Math.hypot(x-R.lf.x,y-R.lf.y)/PX/((t-R.lf.t)/3.6e6):NaN);if(!Number.isFinite(sp))sp=R.gpsSpeed!=null?R.gpsSpeed:0;R.gpsSpeed=clamp(sp,0,55);R.gpsAt=t;R.lf={x,y,t};R.gps={speed:R.gpsSpeed};R.liveS=Math.max(R.liveS,r.cum[bi]);
+    let sp=(c.speed!=null&&Number.isFinite(c.speed)&&c.speed>=0)?c.speed*3.6:(R.lf&&t>R.lf.t?Math.hypot(x-R.lf.x,y-R.lf.y)/PX/((t-R.lf.t)/3.6e6):NaN);if(!Number.isFinite(sp))sp=R.gpsSpeed!=null?R.gpsSpeed:0;R.gpsSpeed=clamp(sp,0,55);R.gpsAt=t;R.lf={x,y,t};R.gps={speed:R.gpsSpeed};R.gpsPoint=[x,y];R.liveS=Math.max(R.liveS,r.cum[bi]);if(!R.hasInitialFix){R.hasInitialFix=true;state.follow=true;const z=5.2;cancelTween();setCam(viewRect().width/2-r.pts[bi][0]*z,viewRect().height*.58-r.pts[bi][1]*z,z)}
     if(!R.reroutedOnce&&r.ll&&r.ll.length&&hav([c.latitude,c.longitude],r.ll[0])>150){R.reroutedOnce=true;rerouteLive(R,c.latitude,c.longitude)}const dest=[r.B.lat,r.B.lng],destMeters=hav([c.latitude,c.longitude],dest),arrivalRadius=Math.max(30,Math.min(60,R.cur[2]));R.destinationFixes=(Number.isFinite(R.cur[2])&&R.cur[2]<=80&&destMeters<=arrivalRadius)?(R.destinationFixes||0)+1:0;if(R.destinationFixes>=2){R.liveS=r.len;R.s=r.len;finishRide(false);return}
     if(bd>2.4){if(!R.offSince){R.offSince=t;R.off=1;toast('Off route. Rechecking your position…','warn')}else if(t-R.offSince>=1500&&t-(R.lastRerouteAttempt||0)>=5000)rerouteLive(R,c.latitude,c.longitude)}else{R.offSince=0;R.off=0}},
     er=>toast(er.code===1?'Location permission denied. Use Demo ride instead.':'GPS unavailable here','warn'),{enableHighAccuracy:true,maximumAge:1000,timeout:20000})}
@@ -1550,11 +1546,11 @@ function liveStart(){const R=ride;if(!navigator.geolocation){toast('No GPS here.
 /* ============================================================
    K) WIRING + INIT
    ============================================================ */
-let needFit=true;
+let needFit=true,mapHasLocation=false;
 function setTab(t){
   state.tab=t;['map','post','coins','info'].forEach(n=>{$('#s-'+n).hidden=n!==t});
   $$('.navbtn[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
-  if(t==='map')requestAnimationFrame(()=>{if(needFit&&!ride&&viewRect().width){fitView(allPts(),1);needFit=false}});
+  if(t==='map')requestAnimationFrame(()=>{if(needFit&&!ride&&!mapHasLocation&&viewRect().width){fitView(allPts(),1);needFit=false}});
   if(t==='post')renderPost(true);
   if(t==='coins')renderCoins(true);
   if(t==='info')renderInfo();
@@ -1567,10 +1563,10 @@ function scrollToActive(){
 function warmNearby(la,ln){const ti=Math.floor(la/TILE),tj=Math.floor(ln/TILE),ks=[];for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)ks.push([ti+a,tj+b]);setTimeout(()=>{pool(ks,3,([a,b])=>fetchTile(a,b,[]))},3500)}
 function locateMe(interactive){if(!navigator.geolocation){if(interactive)toast('No GPS available in this browser','warn');return}
   if(interactive)toast('Finding your location…','info');
-  navigator.geolocation.getCurrentPosition(p=>{const la=p.coords.latitude,ln=p.coords.longitude;EXTRA.me={id:'me',n:'My location',th:'ตำแหน่งของคุณ',lat:la,lng:ln,xy:proj(la,ln),t:'pin'};drawRoutes();
+  navigator.geolocation.getCurrentPosition(p=>{const la=p.coords.latitude,ln=p.coords.longitude;mapHasLocation=true;needFit=false;EXTRA.me={id:'me',n:'My location',th:'ตำแหน่งของคุณ',lat:la,lng:ln,xy:proj(la,ln),t:'pin'};drawRoutes();
     if(!state.A&&!ride){state.A='me';populateSelects();replan(false)}
-    if(!ride){const r=viewRect(),k=3.4;flyTo(r.width/2-EXTRA.me.xy[0]*k,r.height*.62-EXTRA.me.xy[1]*k,k,900)}
-    warmNearby(la,ln)},er=>{if(interactive)toast(er.code===1?'Allow location access to center the map on your position.':'Could not get your location right now.','warn')},{enableHighAccuracy:true,timeout:9000,maximumAge:20000})}
+    const r=viewRect();if(ride){let bi=0,bd=1e9;for(let i=0;i<ride.r.pts.length;i++){const d=Math.hypot(ride.r.pts[i][0]-EXTRA.me.xy[0],ride.r.pts[i][1]-EXTRA.me.xy[1]);if(d<bd){bd=d;bi=i}}const k=5.2;state.follow=true;cancelTween();setCam(r.width/2-ride.r.pts[bi][0]*k,r.height*.58-ride.r.pts[bi][1]*k,k)}else{const k=5.2;cancelTween();flyTo(r.width/2-EXTRA.me.xy[0]*k,r.height*.58-EXTRA.me.xy[1]*k,k,650)}
+    warmNearby(la,ln)},er=>{if(interactive)toast(er.code===1?'Allow location access to center the map on your position.':'Could not get your location right now.','warn')},{enableHighAccuracy:true,timeout:9000,maximumAge:5000})}
 function replan(fit=true){if(PHONE)return;
   populateSelects();++lrTok;state.routes=[];state.loading='';state.fail='';
   const A=endpoint(state.A),B=endpoint(state.B);
@@ -1662,7 +1658,7 @@ cardsEl.addEventListener('scroll',()=>{clearTimeout(cst);cst=setTimeout(()=>{
   $$('.route-card').forEach(c=>{const d=Math.abs(c.offsetLeft+c.offsetWidth/2-mid);if(d<bd){bd=d;best=c}});
   if(best&&best.dataset.route!==state.active)selectRoute(best.dataset.route,{scroll:false});
 },130)});
-let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(state.tab==='map'&&!ride)fitView(allPts(),400)},250)});
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(state.tab==='map'&&!ride&&!mapHasLocation)fitView(allPts(),400)},250)});
 
 function init(){if(PHONE){document.body.classList.add('phone');setTimeout(phoneBoot,80)}else if(FIRSTRUN)setTimeout(()=>toast('Welcome gift: 400 coins, saved on this device','ok'),1200);try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
   $('#coinIcon').innerHTML=ic('coin','h-4 w-4');$('#botBtn').innerHTML=ic('bot','h-5 w-5');$('#swap').innerHTML=ic('swap','h-4 w-4 rotate-90');
@@ -1676,7 +1672,7 @@ function init(){if(PHONE){document.body.classList.add('phone');setTimeout(phoneB
   state.A=null;state.B=null;state.routes=[];
   populateSelects();renderCards();drawRoutes();typeInsight();renderPost(false);renderCoins(false);updateCoinUI();renderVoiceUI();
   $('#sheetToggle').innerHTML=ic('down','h-3.5 w-3.5')+'Hide route details';
-  const doFit=()=>{const r=viewRect();if(r.width>0&&needFit){fitView(allPts(),1);needFit=false;return true}return false};
+  const doFit=()=>{const r=viewRect();if(r.width>0&&needFit&&!mapHasLocation){fitView(allPts(),1);needFit=false;return true}return false};
   requestAnimationFrame(()=>{if(!doFit()){const ro=new ResizeObserver(()=>{if(doFit())ro.disconnect()});ro.observe(svg)}});
   setTimeout(scrollToActive,60);
 }
