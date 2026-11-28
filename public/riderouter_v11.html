@@ -1374,7 +1374,7 @@ const pad=.0004,south=ti*TILE-pad,west=tj*TILE-pad,north=(ti+1)*TILE+pad,east=(t
     idbSet('v3_'+key,{t:Date.now(),w});return hydrate(w)})();
   TILES.set(key,pr);pr.catch(()=>TILES.delete(key));return pr}
 /* Start loading road tiles for the first routes while the alternatives are still being planned */
-function corridor(rts,neighbors=true){const ks=new Map();rts.forEach(r=>sample(r,240).forEach(([la,ln])=>{const a=Math.floor(la/TILE),b=Math.floor(ln/TILE),fa=la/TILE-a,fb=ln/TILE-b,da=fa<.32?-1:fa>.68?1:0,db=fb<.32?-1:fb>.68?1:0,(neighbors?[[0,0],[da,0],[0,db],[da,db]]:[[0,0]]).forEach(([i,j])=>ks.set((a+i)+'_'+(b+j),[a+i,b+j]))}));return[...ks.values()]} 
+function corridor(rts,neighbors=true){const ks=new Map();rts.forEach(r=>sample(r,240).forEach(([la,ln])=>{const a=Math.floor(la/TILE),b=Math.floor(ln/TILE),fa=la/TILE-a,fb=ln/TILE-b,da=fa<.32?-1:fa>.68?1:0,db=fb<.32?-1:fb>.68?1:0,offsets=neighbors?[[0,0],[da,0],[0,db],[da,db]]:[[0,0]];offsets.forEach(([i,j])=>ks.set((a+i)+'_'+(b+j),[a+i,b+j]))}));return[...ks.values()]}
 function prefetch(rts){const e=[];pool(corridor(rts),8,([a,b])=>fetchTile(a,b,e))}
 /* Own safety router: street graph from the cached road tiles + Dijkstra, cost = length x (1 + 8 x risk).
    Risk uses mapped bicycle access, cycleway separation, road class, lane count, posted or clearly estimated speed, surface and smoothness. It does not use live traffic or crash data.
