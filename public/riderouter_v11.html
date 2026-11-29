@@ -245,7 +245,7 @@ button{cursor:pointer;font:inherit;color:inherit}
             </button>
           </div>
 
-          <div class="pointer-events-none absolute bottom-1 right-2 z-10 rounded bg-white/85 px-1.5 text-[10px] text-slate-700">© OpenStreetMap contributors</div><div id="mapCtl" class="absolute right-3 top-[10.5rem] z-20 flex flex-col gap-2 lg:top-3">
+          <div class="pointer-events-none absolute bottom-1 right-2 z-10 rounded bg-white/85 px-1.5 text-[10px] text-slate-700">© OpenStreetMap contributors</div><div id="mapCtl" class="absolute right-3 top-[19rem] z-20 flex flex-col gap-2 lg:top-3">
             <button class="icon-btn glass" data-act="zin" aria-label="Zoom in"></button>
             <button class="icon-btn glass" data-act="zout" aria-label="Zoom out"></button>
             <button class="icon-btn glass" data-act="fit" aria-label="Fit routes"></button>
@@ -317,8 +317,8 @@ button{cursor:pointer;font:inherit;color:inherit}
 <!-- Joe drawer -->
 <div id="botScrim" class="pointer-events-none fixed inset-0 z-[70] bg-black/60 opacity-0 backdrop-blur-sm transition-opacity duration-300"></div>
 <div id="phoneStart" hidden class="fixed inset-0 z-[80] grid place-items-center bg-slate-950/85 p-6 text-center"><div class="gl-card glass static w-full max-w-sm p-6" style="--c:#3dff8f"><div class="eyebrow">RideRouter live map</div><h3 id="phoneTitle" class="font-display mt-1 text-[26px] font-bold leading-tight">Your route</h3><p id="phoneMsg" class="mt-2 text-[13px] leading-snug text-slate-300"></p><button id="phoneBtn" hidden class="btn-neon mt-4 w-full" data-act="phoneGo">Start riding</button></div></div>
-<div id="phoneTools" hidden class="fixed left-3 top-[6.8rem] z-[85] flex gap-2"><button data-act="ask" class="btn-neon !py-2">Ask Joe</button><button data-act="eyes" class="btn-ghost !py-2">Eyes-free</button></div>
-<div id="dimOv" hidden data-act="ask" class="fixed inset-0 z-[95] flex flex-col items-center justify-center bg-black text-center"><div class="text-[15px] font-semibold text-slate-600">Eyes-free mode</div><div class="mt-1 px-8 text-[12px] leading-snug text-slate-700">Turns and voice keep going. Tap anywhere to ask Joe, or press your headphone button.</div><button data-act="eyes" class="mt-10 rounded-full border border-slate-800 px-4 py-2 text-[12px] text-slate-600">Show map</button></div>
+<div id="phoneTools" hidden class="fixed left-3 top-[8.75rem] z-[85] flex gap-2"><button data-act="ask" class="btn-neon !px-4 !py-2.5">Ask Joe</button><button data-act="eyes" class="btn-ghost !px-4 !py-2.5">Eyes-free</button></div>
+<div id="dimOv" hidden data-act="status" class="fixed inset-0 z-[95] flex flex-col items-center justify-center bg-black text-center"><div class="text-[15px] font-semibold text-slate-600">Eyes-free mode</div><div class="mt-1 px-8 text-[12px] leading-snug text-slate-700">Turns and voice keep going. Tap anywhere and Joe reads your ETA, next turn and weather.</div><button data-act="eyes" class="mt-10 rounded-full border border-slate-800 px-4 py-2 text-[12px] text-slate-600">Show map</button></div>
 <aside id="bot" class="glass fixed bottom-0 right-0 top-0 z-[71] flex w-full translate-x-full flex-col border-l border-slate-800 transition-transform duration-500 sm:w-[420px]" style="transition-timing-function:cubic-bezier(.2,.8,.2,1);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-right:env(safe-area-inset-right,0px)" aria-hidden="true">
   <div class="flex items-center gap-3 border-b border-slate-800 p-4">
     <div id="botAvatar" class="orb grid h-11 w-11 place-items-center rounded-xl border border-emerald-400/50 bg-emerald-400/10 text-emerald-300"></div>
@@ -677,7 +677,7 @@ svg.addEventListener('wheel',e=>{e.preventDefault();cancelTween();state.follow=f
 function onTap(target,e){
   const rt=target.closest&&target.closest('[data-route]');
   if(rt){if(rt.dataset.route!==state.active&&!ride)selectRoute(rt.dataset.route);return}
-  if(ride)return;
+  if(ride){speakRideStatus();return}
   const r=viewRect(),wx=(e.clientX-r.left-cam.tx)/cam.k,wy=(e.clientY-r.top-cam.ty)/cam.k;
   if(wx<0||wy<0||wx>WW||wy>HH)return;
   const[lat,lng]=unproj(wx,wy),np=nearestPoi(wx,wy);
@@ -1079,9 +1079,16 @@ function listen(on){wantListen=on;if(!on){try{rec&&rec.stop()}catch(e){}rec=null
   rec.onend=()=>{rec=null;if(wantListen&&ride)setTimeout(()=>listen(true),400)};rec.onerror=ev=>{if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){wantListen=false;toast('Microphone blocked: voice commands are off','warn')}};
   try{rec.start()}catch(e){}}
 function askJoe(){if(rec){armed=true;clearTimeout(armT);armT=setTimeout(()=>armed=false,9000);Voice.say(state.lang==='th'?'ว่าไง':'Yes?',true)}else askRide('next turn')}
+function speakRideStatus(){const R=ride;const th=state.lang==='th';if(!R){Voice.say(th?'ยังไม่ได้เริ่มการปั่น เริ่มการเดินทางก่อนแล้วฉันจะบอกสถานะ':'Start a ride first, then tap anywhere and I will read your status.',true);return}
+  const r=R.r,left=Math.max(0,(r.len-R.s)/PX),mins=Math.max(1,Math.round(left/Math.max(R.speed,8)*60)),nx=r.man.find(m=>m.s>R.s+8),dm=nx?Math.max(10,Math.round((nx.s-R.s)/PX*1000/10)*10):0;
+  const turnPart=!nx?(th?'ไม่มีทางเลี้ยวแล้ว':'No more turns.'):(th?`ทางเลี้ยวถัดไปอีก ${dm} เมตร`:`Next turn in ${dm} metres: ${nx.text}`);
+  const wxPart=w=>th?`อากาศ${w.label} อุณหภูมิ ${w.temp} องศา โอกาสฝน ${w.prob} เปอร์เซ็นต์`:`Weather: ${w.label.toLowerCase()}, ${w.temp} degrees, ${w.prob}% chance of rain.`;
+  const fin=w=>Voice.say(th?`อีก ${left.toFixed(1)} กิโลเมตร อีกประมาณ ${mins} นาที ${turnPart}${w?' '+wxPart(w):''}`:`${left.toFixed(1)} kilometres left, about ${mins} minutes. ${turnPart}${w?' '+wxPart(w):''}`,true);
+  if(currentWeather&&Date.now()-currentWeather.at<300000)return fin(currentWeather);
+  refreshWeather(true).then(w=>fin(w)).catch(()=>fin(null))}
 function toggleDim(v){dimOn=v==null?!dimOn:v;$('#dimOv').hidden=!dimOn}
 function mediaSess(){if(!('mediaSession' in navigator))return;try{const d=state.routes[0].B.n;navigator.mediaSession.metadata=new MediaMetadata({title:'Navigation to '+d,artist:'RideRouter'});
-  [['play',()=>askRide('next turn')],['pause',()=>askRide('next turn')],['nexttrack',()=>askRide('eta')],['previoustrack',()=>askRide('repeat')]].forEach(([a,f])=>{try{navigator.mediaSession.setActionHandler(a,f)}catch(e){}})}catch(e){}}
+  [['play',()=>speakRideStatus()],['pause',()=>speakRideStatus()],['nexttrack',()=>speakRideStatus()],['previoustrack',()=>speakRideStatus()]].forEach(([a,f])=>{try{navigator.mediaSession.setActionHandler(a,f)}catch(e){}})}catch(e){}}
 function phoneGo(){const R=state.routes[0];if(!R)return;openWakePrompt({type:'phone'})}
 function startPhoneRide(){const R=state.routes[0];if(!R)return;$('#phoneStart').hidden=true;ac();startRide(R.id,'live');mediaSess();listen(true);warmVoice();$('#phoneTools').hidden=false;
   Voice.say(state.lang==='th'?'เริ่มนำทางแล้ว หน้าจอจะพยายามเปิดค้างไว้':'Live navigation started. RideRouter will try to keep this screen awake.',true);
@@ -1095,7 +1102,7 @@ function startRide(id,mode='demo'){
   state.active=id;drawRoutes();$$('.route-card').forEach(c=>c.classList.toggle('is-active',c.dataset.route===id));
   if(mode==='live')liveStart();document.body.classList.add('riding');['#planner','#cards-wrap','#mapHint'].forEach(s=>{const e=$(s);e&&(e.hidden=true)});$('#hud').hidden=false;$('#multGrp').hidden=$('#demoLbl').hidden=$('[data-act=skip]').hidden=mode==='live';
   $('#rider').innerHTML=`<path id="trail" class="route-line" data-sw="5.5" stroke="#ffffff" opacity=".95" style="filter:drop-shadow(0 0 6px #3dff8f)"/><g class="mk" id="rdr" data-x="0" data-y="0"><circle r="18" fill="#3dff8f" class="pulse" opacity=".4"/><circle r="11.5" fill="#060a10" stroke="#3dff8f" stroke-width="2.6"/><g id="rdrA"><path d="M0-6.8 5.2 5.2 0 2.7-5.2 5.2Z" fill="#3dff8f"/></g></g>`;refreshDeps();
-  const P=pointAt(r,0),rc=viewRect(),k=5.2;state.follow=true;flyTo(rc.width/2-P.x*k,rc.height*.58-P.y*k,k,650);
+  const P=pointAt(r,0),rc=viewRect(),k=8;state.follow=true;flyTo(rc.width/2-P.x*k,rc.height*.58-P.y*k,k,650);
   $$('.multbtn').forEach(b=>b.classList.toggle('bg-emerald-400/20',+b.dataset.mult===state.mult));$$('.multbtn').forEach(b=>b.classList.toggle('text-emerald-200',+b.dataset.mult===state.mult));
   $('#hBar').style.background=r.hex;
   sfx.start();refreshWeather(true);clearInterval(weatherTimer);weatherTimer=setInterval(()=>refreshWeather(false),15*60*1000);Voice.say(state.lang==='th'?`เริ่มปั่นไป${r.B.th||r.B.n} ระยะทาง ${r.km.toFixed(1)} กิโลเมตร ประมาณ ${r.mins} นาที`:`Starting ${r.name} to ${r.B.n}. ${r.km.toFixed(1)} kilometres, about ${r.mins} minutes.`);
@@ -1113,7 +1120,7 @@ function rideLoop(now){
   const P=pointAt(r,R.s),f=R.s/r.len,rd=$('#rdr');
   if(rd){rd.dataset.x=P.x.toFixed(1);rd.dataset.y=P.y.toFixed(1);rd.setAttribute('transform',`translate(${P.x.toFixed(1)} ${P.y.toFixed(1)}) scale(${(1/cam.k).toFixed(4)})`);$('#rdrA').setAttribute('transform',`rotate(${P.ang.toFixed(0)})`)}
   let i=0;while(i<r.cum.length-1&&r.cum[i+1]<=R.s)i++;$('#trail').setAttribute('d',pathD([...r.pts.slice(0,i+1),[P.x,P.y]]));
-  if(state.follow&&!tw){const rc=viewRect(),rad=P.ang*Math.PI/180,look=12,fx=P.x+Math.sin(rad)*look,fy=P.y-Math.cos(rad)*look;setCam(lerp(cam.tx,rc.width/2-fx*cam.k,.16),lerp(cam.ty,rc.height*.52-fy*cam.k,.16),cam.k)}
+  if(state.follow&&!tw){const rc=viewRect(),rad=P.ang*Math.PI/180,look=12,fx=P.x+Math.sin(rad)*look,fy=P.y-Math.cos(rad)*look;setCam(lerp(cam.tx,rc.width/2-fx*cam.k,.16),lerp(cam.ty,rc.height*.52-fy*cam.k,.16),lerp(cam.k,8,.05))}
   const mi=Math.max(0,r.man.findIndex(m=>m.s>R.s+4)),nm=r.man[mi],dist=Math.max(0,(nm.s-R.s)/PX*TORT);
   if(mi>0&&nm.dir!=='end'){if(dist<.4&&!R.ann.has(mi+'a')){R.ann.add(mi+'a');speakMan(nm,dist,true)}
     if(dist<.06&&!R.ann.has(mi+'b')){R.ann.add(mi+'b');sfx.turn();speakMan(nm,dist,false)}}
@@ -1284,7 +1291,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='selA
 /* ---- real routing: bike router + OpenStreetMap road tags + elevation ---- */
 const BIKE='https://routing.openstreetmap.de/routed-bike/route/v1/driving/',llq=(...p)=>p.map(a=>a[1].toFixed(5)+','+a[0].toFixed(5)).join(';');
 let annOK=true;
-function routeManeuverPenalty(route){let penalty=0,walked=0,lastTurn=null,recent=[];for(const leg of route.legs||[])for(const step of leg.steps||[]){const m=step.maneuver||{},mod=m.modifier||'',dir=/uturn/.test(mod)||m.type==='uturn'?'uturn':/left/.test(mod)?'left':/right/.test(mod)?'right':null,name=(step.name||'').trim().toLowerCase(),distance=Number(step.distance)||0;if(dir==='uturn')penalty+=5000;else if(lastTurn&&dir&&dir!==lastTurn.dir&&name&&name===lastTurn.name&&walked-lastTurn.at<=55)penalty+=500;if(name&&name!=='the path'&&name!=='unnamed'){const previous=recent.find(x=>x.name===name);if(previous&&walked-previous.at<=900)penalty+=2200;recent=[{name,at:walked},...recent.filter(x=>x.name!==name)].slice(0,5)}if(dir)lastTurn={dir,name,at:walked};walked+=distance}return penalty}
+function routeManeuverPenalty(route){let penalty=0,walked=0,lastTurn=null,recent=[];for(const leg of route.legs||[])for(const step of leg.steps||[]){const m=step.maneuver||{},mod=m.modifier||'',dir=/uturn/.test(mod)||m.type==='uturn'?'uturn':/left/.test(mod)?'left':/right/.test(mod)?'right':null,name=(step.name||'').trim().toLowerCase(),distance=Number(step.distance)||0;if(dir==='uturn')penalty+=5000;else if(lastTurn&&dir&&dir!==lastTurn.dir&&name&&name===lastTurn.name&&walked-lastTurn.at<=55)penalty+=1600;if(name&&name!=='the path'&&name!=='unnamed'){const previous=recent.find(x=>x.name===name);if(previous&&walked-previous.at<=1200)penalty+=3800;recent=[{name,at:walked},...recent.filter(x=>x.name!==name)].slice(0,5)}if(dir)lastTurn={dir,name,at:walked};walked+=distance}return penalty}
 async function osrm(p,alt){
   const q=BIKE+llq(...p)+'?overview=full&geometries=geojson&steps=true&alternatives='+(alt?'true':'false');let j;
   if(annOK){try{j=await jf(q+'&annotations=nodes,distance')}catch(e){if(/^400$/.test((e&&e.message)||''))annOK=false;j=await jf(q)}}else j=await jf(q);
@@ -1407,7 +1414,7 @@ async function safeRoute(A,B,rts){
     if(prev[t]<0&&s!==t)return Promise.resolve(null);
     const path=[];for(let u=t;u>=0;u=prev[u])path.push(P[u]);path.reverse();
     const vias=[];let acc=0;for(let i=1;i<path.length-1;i++){acc+=hav(path[i-1],path[i]);if(acc>=450&&vias.length<80){vias.push(path[i]);acc=0}}
-    const coords=[[A.lat,A.lng],...vias,[B.lat,B.lng]];return osrm(coords,true).then(routes=>routes.find(r=>routeManeuverPenalty(r)<5000)||routes[0]).catch(()=>osrm(coords,false).then(routes=>routes.find(r=>routeManeuverPenalty(r)<5000)||routes[0]))};
+    const coords=[[A.lat,A.lng],...vias,[B.lat,B.lng]];return osrm(coords,true).then(routes=>routes.find(r=>routeManeuverPenalty(r)<3800)||routes[0]).catch(()=>osrm(coords,false).then(routes=>routes.find(r=>routeManeuverPenalty(r)<3800)||routes[0]))};
   const[safe,bal]=await Promise.all([run(8),run(2.2)].map(p=>p.catch(()=>null)));return{safe,bal}}
 async function pool(items,n,fn){const out=new Array(items.length);let i=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const k=i++;try{out[k]=await fn(items[k])}catch(e){out[k]=null}}}));return out}
 async function annotateTiles(rs,note){
@@ -1538,7 +1545,7 @@ function liveStart(){const R=ride;if(!navigator.geolocation){toast('No GPS here.
     R.jit=lerp(R.jit,m,.5);if(m>4&&R.gps&&R.gps.speed>5&&performance.now()-(R.lastHole||0)>2500){R.lastHole=performance.now();const P=pointAt(r,R.s);R.lh.push({t:clamp(R.s/r.len,0,1),peak:+m.toFixed(1),near:nearestPoi(P.x,P.y).n,x:P.x,y:P.y});sfx.warn();toast('Bump logged','warn')}};addEventListener('devicemotion',R.onm)};
   if(DM&&DM.requestPermission)DM.requestPermission().then(p=>p==='granted'?att():toast('Motion access denied: no bump data','info')).catch(()=>{});else if(DM)att();
   R.wid=navigator.geolocation.watchPosition(p=>{const r=R.r,c=p.coords;R.cur=[c.latitude,c.longitude,Number.isFinite(c.accuracy)&&c.accuracy>0?c.accuracy:Infinity];const [x,y]=proj(c.latitude,c.longitude),t=performance.now();let bi=0,bd=1e9;for(let i=0;i<r.pts.length;i++){const d=Math.hypot(r.pts[i][0]-x,r.pts[i][1]-y);if(d<bd){bd=d;bi=i}}
-    let sp=(c.speed!=null&&Number.isFinite(c.speed)&&c.speed>=0)?c.speed*3.6:(R.lf&&t>R.lf.t?Math.hypot(x-R.lf.x,y-R.lf.y)/PX/((t-R.lf.t)/3.6e6):NaN);if(!Number.isFinite(sp))sp=R.gpsSpeed!=null?R.gpsSpeed:0;R.gpsSpeed=clamp(sp,0,55);R.gpsAt=t;R.lf={x,y,t};R.gps={speed:R.gpsSpeed};R.gpsPoint=[x,y];R.liveS=Math.max(R.liveS,r.cum[bi]);if(!R.hasInitialFix){R.hasInitialFix=true;state.follow=true;const z=5.2;cancelTween();setCam(viewRect().width/2-r.pts[bi][0]*z,viewRect().height*.58-r.pts[bi][1]*z,z)}
+    let sp=(c.speed!=null&&Number.isFinite(c.speed)&&c.speed>=0)?c.speed*3.6:(R.lf&&t>R.lf.t?Math.hypot(x-R.lf.x,y-R.lf.y)/PX/((t-R.lf.t)/3.6e6):NaN);if(!Number.isFinite(sp))sp=R.gpsSpeed!=null?R.gpsSpeed:0;R.gpsSpeed=clamp(sp,0,55);R.gpsAt=t;R.lf={x,y,t};R.gps={speed:R.gpsSpeed};R.gpsPoint=[x,y];R.liveS=Math.max(R.liveS,r.cum[bi]);if(!R.hasInitialFix){R.hasInitialFix=true;state.follow=true;const z=8;cancelTween();setCam(viewRect().width/2-r.pts[bi][0]*z,viewRect().height*.58-r.pts[bi][1]*z,z)}
     if(!R.reroutedOnce&&r.ll&&r.ll.length&&hav([c.latitude,c.longitude],r.ll[0])>150){R.reroutedOnce=true;rerouteLive(R,c.latitude,c.longitude)}const dest=[r.B.lat,r.B.lng],destMeters=hav([c.latitude,c.longitude],dest),arrivalRadius=Math.max(30,Math.min(60,R.cur[2]));R.destinationFixes=(Number.isFinite(R.cur[2])&&R.cur[2]<=80&&destMeters<=arrivalRadius)?(R.destinationFixes||0)+1:0;if(R.destinationFixes>=2){R.liveS=r.len;R.s=r.len;finishRide(false);return}
     if(bd>2.4){if(!R.offSince){R.offSince=t;R.off=1;toast('Off route. Rechecking your position…','warn')}else if(t-R.offSince>=1500&&t-(R.lastRerouteAttempt||0)>=5000)rerouteLive(R,c.latitude,c.longitude)}else{R.offSince=0;R.off=0}},
     er=>toast(er.code===1?'Location permission denied. Use Demo ride instead.':'GPS unavailable here','warn'),{enableHighAccuracy:true,maximumAge:1000,timeout:20000})}
@@ -1565,7 +1572,7 @@ function locateMe(interactive){if(!navigator.geolocation){if(interactive)toast('
   if(interactive)toast('Finding your location…','info');
   navigator.geolocation.getCurrentPosition(p=>{const la=p.coords.latitude,ln=p.coords.longitude;mapHasLocation=true;needFit=false;EXTRA.me={id:'me',n:'My location',th:'ตำแหน่งของคุณ',lat:la,lng:ln,xy:proj(la,ln),t:'pin'};drawRoutes();
     if(!state.A&&!ride){state.A='me';populateSelects();replan(false)}
-    const r=viewRect();if(ride){let bi=0,bd=1e9;for(let i=0;i<ride.r.pts.length;i++){const d=Math.hypot(ride.r.pts[i][0]-EXTRA.me.xy[0],ride.r.pts[i][1]-EXTRA.me.xy[1]);if(d<bd){bd=d;bi=i}}const k=5.2;state.follow=true;cancelTween();setCam(r.width/2-ride.r.pts[bi][0]*k,r.height*.58-ride.r.pts[bi][1]*k,k)}else{const k=5.2;cancelTween();flyTo(r.width/2-EXTRA.me.xy[0]*k,r.height*.58-EXTRA.me.xy[1]*k,k,650)}
+    const r=viewRect();if(ride){let bi=0,bd=1e9;for(let i=0;i<ride.r.pts.length;i++){const d=Math.hypot(ride.r.pts[i][0]-EXTRA.me.xy[0],ride.r.pts[i][1]-EXTRA.me.xy[1]);if(d<bd){bd=d;bi=i}}const k=8;state.follow=true;cancelTween();setCam(r.width/2-ride.r.pts[bi][0]*k,r.height*.58-ride.r.pts[bi][1]*k,k)}else{const k=7;cancelTween();flyTo(r.width/2-EXTRA.me.xy[0]*k,r.height*.58-EXTRA.me.xy[1]*k,k,650)}
     warmNearby(la,ln)},er=>{if(interactive)toast(er.code===1?'Allow location access to center the map on your position.':'Could not get your location right now.','warn')},{enableHighAccuracy:true,timeout:9000,maximumAge:5000})}
 function replan(fit=true){if(PHONE)return;
   populateSelects();++lrTok;state.routes=[];state.loading='';state.fail='';
@@ -1618,7 +1625,7 @@ document.addEventListener('click',e=>{
   if(!a){const card=T.closest('.route-card');if(card)selectRoute(card.dataset.route);return}
   const act=a.dataset.act,id=a.dataset.id;
   switch(act){
-    case 'start':chooseMode(id);break;case 'go':if(a.dataset.mode==='live')openWakePrompt({type:'route',id,mode:'live'});else{closeModal();startRide(id,a.dataset.mode)}break;case 'retry':loadReal(true);break;case 'qr':showQR(id);break;case 'ask':askJoe();break;case 'eyes':toggleDim();break;case 'phoneGo':phoneGo();break;
+    case 'start':chooseMode(id);break;case 'go':if(a.dataset.mode==='live')openWakePrompt({type:'route',id,mode:'live'});else{closeModal();startRide(id,a.dataset.mode)}break;case 'retry':loadReal(true);break;case 'qr':showQR(id);break;case 'ask':askJoe();break;case 'status':speakRideStatus();sfx.tap();break;case 'eyes':toggleDim();break;case 'phoneGo':phoneGo();break;
     case 'wake-allow':finishWakePrompt(true);break;case 'wake-skip':finishWakePrompt(false);break;
     case 'pick':selectRoute(id);fitView(state.routes.find(r=>r.id===id).pts,700);break;
     case 'scene':openScene(+a.dataset.i);sfx.tap();break;
@@ -1690,6 +1697,8 @@ init();locateMe(false);loadReal(true);
   .safety-pop{width:min(360px,calc(100vw - 30px));border:1px solid #29425a;border-radius:16px;background:rgba(7,15,26,.97);padding:14px;box-shadow:0 20px 60px rgba(0,0,0,.45);backdrop-filter:blur(18px)}
   .safety-pop h2{margin:0;font-size:15px}.safety-pop p{margin:6px 0 0;color:#9db0c8;font-size:12px;line-height:1.45}.safety-status{margin-top:11px;border-radius:10px;padding:10px;background:#10241f;color:#a7f3d0;font-size:12px;line-height:1.4}.safety-status.warn{background:#302610;color:#fde68a}.safety-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:11px}.safety-grid button{border:1px solid #29425a;border-radius:9px;background:#0c1725;padding:9px;color:#dbeafe;font-size:12px;font-weight:700}.safety-grid button:hover{border-color:#34d399}.report-select{width:100%;margin-top:10px;border:1px solid #29425a;border-radius:9px;background:#0c1725;padding:9px;color:#e8eef7}.report-note{width:100%;box-sizing:border-box;margin-top:8px;min-height:58px;resize:vertical;border:1px solid #29425a;border-radius:9px;background:#0c1725;padding:9px;color:#e8eef7;font:12px Figtree,sans-serif}
   @media(max-width:640px){#safetyDock{right:10px;bottom:10px}.quick-action span{display:none}.quick-action{width:42px;height:42px;padding:0;justify-content:center;border-radius:14px}.safety-pop{max-height:65vh;overflow:auto}}
+  @media(pointer:coarse){.icon-btn{height:3rem;width:3rem}.btn-ghost,.btn-neon{min-height:44px}}
+  @media(max-width:1023px){#mapCtl{top:13.25rem}#mapCtl:has(~ #cards-wrap:not(.compact)){visibility:hidden}}
 </style>
 <div id="safetyDock" aria-label="Rider safety tools">
   <div id="weatherPop" class="safety-pop" hidden role="status" aria-live="polite"><h2>Live conditions near you</h2><p id="weatherText">Use your location to check rain, wind and flood risk before riding.</p><div class="safety-grid"><button id="weatherLocate" type="button">Check my location</button><button id="weatherSpeak" type="button">Read aloud</button></div></div>
