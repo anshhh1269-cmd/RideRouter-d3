@@ -645,7 +645,7 @@ function drawRoutes(){
     k+=`<g class="mk" data-x="${B[0].toFixed(1)}" data-y="${B[1].toFixed(1)}"><circle r="12" fill="${a.hex}" class="pulse" opacity=".4"/><path d="M0 0C-6.5-8-9-12.5-9-16a9 9 0 0 1 18 0c0 3.5-2.5 8-9 16Z" transform="translate(0 0)" fill="${a.hex}" stroke="#060a10" stroke-width="1.5"/><circle cy="-16" r="3.4" fill="#060a10"/></g>`;
   }
   if(!a){const dot=(P,col)=>`<g class="mk" data-x="${P.xy[0].toFixed(1)}" data-y="${P.xy[1].toFixed(1)}"><circle r="9" fill="${col}" class="pulse" opacity=".5"/><circle r="6.2" fill="#060a10" stroke="${col}" stroke-width="2.4"/><circle r="2.2" fill="${col}"/></g>`,A0=endpoint(state.A),B0=endpoint(state.B);if(A0)k+=dot(A0,'#34d399');if(B0)k+=dot(B0,'#38bdf8');if(EXTRA.me&&state.A!=='me'&&state.B!=='me')k+=dot(EXTRA.me,'#38bdf8')}
-  m.innerHTML=k;refreshDeps();scaleDeps();
+  m.innerHTML=k+cityPinSvg();refreshDeps();scaleDeps();
 }
 function selectRoute(id,o={}){setTimeout(()=>{const cm=$('#cmp');if(cm&&state.routes.length)cm.innerHTML=cmpStrip()},0);
   if(!state.routes.find(r=>r.id===id&&!r.pending))return;state.active=id;
@@ -678,6 +678,7 @@ function onTap(target,e){
   const rt=target.closest&&target.closest('[data-route]');
   if(rt){if(rt.dataset.route!==state.active&&!ride)selectRoute(rt.dataset.route);return}
   if(ride){speakRideStatus();return}
+  if(pinHit(e))return;
   const r=viewRect(),wx=(e.clientX-r.left-cam.tx)/cam.k,wy=(e.clientY-r.top-cam.ty)/cam.k;
   if(wx<0||wy<0||wx>WW||wy>HH)return;
   const[lat,lng]=unproj(wx,wy),np=nearestPoi(wx,wy);
@@ -839,7 +840,7 @@ function tone(f,t0,d,type='sine',v=.1,f2){const c=state.sfx&&ac();if(!c)return;c
 const sfx={tap(){tone(640,0,.06,'triangle',.06)},ok(){tone(660,0,.08,'triangle',.08);tone(990,.08,.14,'triangle',.08)},
   start(){[440,554,659,880].forEach((f,i)=>tone(f,i*.09,.16,'triangle',.1))},turn(){tone(880,0,.12,'sine',.11);tone(1175,.13,.18,'sine',.11)},
   warn(){tone(520,0,.14,'square',.05,380);tone(420,.17,.2,'square',.05,300)},coin(){tone(988,0,.08,'square',.05);tone(1319,.08,.3,'square',.05)},
-  arrive(){[523,659,784,1047].forEach((f,i)=>tone(f,i*.12,.3,'sine',.12))}};
+  arrive(){[523,659,784,1047].forEach((f,i)=>tone(f,i*.12,.3,'sine',.12))},ping(){tone(1240,0,.16,'sine',.12);tone(1650,.12,.22,'sine',.1)}};
 document.addEventListener('pointerdown',()=>ac(),{once:true});
 
 /* Voice layer. Browser speech works everywhere. ElevenLabs plugs in through a server-side proxy:
@@ -1040,16 +1041,7 @@ function viewShopInRideRouter(){
    I) RIDE ENGINE
    ============================================================ */
 const PHONE=/^#r=/.test(location.hash),isPhone=()=>matchMedia('(pointer:coarse)').matches&&innerWidth<900;
-const pEnc=pts=>{let o='',pl=0,pg=0;const e=v=>{v=v<0?~(v<<1):v<<1;let s='';while(v>=32){s+=String.fromCharCode((32|v&31)+63);v>>=5}return s+String.fromCharCode(v+63)};pts.forEach(([la,ln])=>{const a=Math.round(la*1e5),b=Math.round(ln*1e5);o+=e(a-pl)+e(b-pg);pl=a;pg=b});return o};
 const pDec=s=>{const o=[];let i=0,la=0,ln=0;const d=()=>{let r=0,sh=0,b;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);return r&1?~(r>>1):r>>1};while(i<s.length){la+=d();ln+=d();o.push([la/1e5,ln/1e5])}return o};
-/* The link carries only ~20 waypoints of the chosen route (about 400 characters), so the QR stays easy to scan. The phone rebuilds the exact route from them. */
-function rideHash(r){const ll=r.ll,gap=Math.max(350,r.km*1000/22),p=[ll[0]];let a=0;for(let i=1;i<ll.length-1;i++){a+=hav(ll[i-1],ll[i]);if(a>=gap){p.push(ll[i]);a=0}}p.push(ll[ll.length-1]);
-  return btoa(unescape(encodeURIComponent(JSON.stringify({n:r.B.n,p:pEnc(p)})))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
-const qrRow=id=>`<button class="choice" style="--cc:#a78bfa" data-act="qr" data-id="${id}"><span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg" style="background:#a78bfa33;color:#a78bfa">${ic('locate','h-5 w-5')}</span><span class="min-w-0"><span class="block text-[14px] font-bold">Ride on my phone</span><span class="block text-[11.5px] leading-snug text-slate-400">Scan a QR code. Your phone opens only the live map with voice guidance, no app screens.</span></span></button>`;
-const loadQR=()=>window.qrcode?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});
-async function showQR(id){const r=state.routes.find(x=>x.id===id);if(!r||!r.ll)return;const url=location.href.split('#')[0]+'#r='+rideHash(r);
-  openModal(`<div class="p-5 text-center"><div class="eyebrow">Ride on your phone</div><h3 class="font-display mt-1 text-[24px] font-bold leading-none">Scan with your phone camera</h3><div id="qrBox" class="mx-auto mt-4 grid h-56 w-56 place-items-center rounded-xl bg-white p-2 text-xs text-slate-700">Making QR…</div><p class="mt-3 text-[12px] leading-snug text-slate-400">Allow location, tap Start riding and turn the volume up. Only the live map and voice guidance open on the phone.${location.protocol==='file:'?' <b class="text-amber-300">Open this page from your https link, not as a file, or the phone cannot load it.</b>':''}</p><input readonly value="${esc(url)}" class="gl-sel mt-3 !text-[10.5px]" onclick="this.select()"><button class="btn-ghost mt-3 w-full" data-act="closeModal">Close</button></div>`);
-  try{await loadQR();const q=qrcode(0,'L');q.addData(url);q.make();$('#qrBox').innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true})}catch(e){$('#qrBox').textContent='QR needs internet. Open the link below on your phone.'}}
 async function phoneBoot(){
   const say=(t,m,b)=>{$('#phoneTitle').textContent=t;$('#phoneMsg').textContent=m;$('#phoneBtn').hidden=!b;$('#phoneStart').hidden=false};
   let d,pts;try{const h=location.hash.slice(3).replace(/-/g,'+').replace(/_/g,'/');d=JSON.parse(decodeURIComponent(escape(atob(h.padEnd(Math.ceil(h.length/4)*4,'=')))));pts=pDec(d.p)}catch(e){say('Link problem','This ride link looks broken. Scan the QR code on your laptop again.');return}
@@ -1081,9 +1073,10 @@ function listen(on){wantListen=on;if(!on){try{rec&&rec.stop()}catch(e){}rec=null
 function askJoe(){if(rec){armed=true;clearTimeout(armT);armT=setTimeout(()=>armed=false,9000);Voice.say(state.lang==='th'?'ว่าไง':'Yes?',true)}else askRide('next turn')}
 function speakRideStatus(){const R=ride;const th=state.lang==='th';if(!R){Voice.say(th?'ยังไม่ได้เริ่มการปั่น เริ่มการเดินทางก่อนแล้วฉันจะบอกสถานะ':'Start a ride first, then tap anywhere and I will read your status.',true);return}
   const r=R.r,left=Math.max(0,(r.len-R.s)/PX),mins=Math.max(1,Math.round(left/Math.max(R.speed,8)*60)),nx=r.man.find(m=>m.s>R.s+8),dm=nx?Math.max(10,Math.round((nx.s-R.s)/PX*1000/10)*10):0;
-  const turnPart=!nx?(th?'ไม่มีทางเลี้ยวแล้ว':'No more turns.'):(th?`ทางเลี้ยวถัดไปอีก ${dm} เมตร`:`Next turn in ${dm} metres: ${nx.text}`);
-  const wxPart=w=>th?`อากาศ${w.label} อุณหภูมิ ${w.temp} องศา โอกาสฝน ${w.prob} เปอร์เซ็นต์`:`Weather: ${w.label.toLowerCase()}, ${w.temp} degrees, ${w.prob}% chance of rain.`;
-  const fin=w=>Voice.say(th?`อีก ${left.toFixed(1)} กิโลเมตร อีกประมาณ ${mins} นาที ${turnPart}${w?' '+wxPart(w):''}`:`${left.toFixed(1)} kilometres left, about ${mins} minutes. ${turnPart}${w?' '+wxPart(w):''}`,true);
+  const turnLine=!nx?(th?'ทางเลี้ยว: ไม่มีทางเลี้ยวแล้ว':'Next turn: no more turns.'):(th?`ทางเลี้ยวถัดไป: อีก ${dm} เมตร`:`Next turn: in ${dm} metres, ${nx.text}`);
+  const wxLine=w=>w?(th?`อากาศ: ${w.label} อุณหภูมิ ${w.temp} องศา โอกาสฝน ${w.prob} เปอร์เซ็นต์`:`Weather: ${w.label.toLowerCase()}, ${w.temp} degrees, ${w.prob}% chance of rain.`):(th?'อากาศ: ยังไม่มีข้อมูล':'Weather: not available right now.');
+  const lines=th?[`ระยะทางที่เหลือ: ${left.toFixed(1)} กิโลเมตร`,`เวลาที่เหลือ: ประมาณ ${mins} นาที`,turnLine]:[`Distance left: ${left.toFixed(1)} kilometres`,`Time left: about ${mins} minutes`,turnLine];
+  const fin=w=>Voice.say([...lines,wxLine(w)].join(' . '),true);
   if(currentWeather&&Date.now()-currentWeather.at<300000)return fin(currentWeather);
   refreshWeather(true).then(w=>fin(w)).catch(()=>fin(null))}
 function toggleDim(v){dimOn=v==null?!dimOn:v;$('#dimOv').hidden=!dimOn}
@@ -1102,7 +1095,7 @@ function startRide(id,mode='demo'){
   state.active=id;drawRoutes();$$('.route-card').forEach(c=>c.classList.toggle('is-active',c.dataset.route===id));
   if(mode==='live')liveStart();document.body.classList.add('riding');['#planner','#cards-wrap','#mapHint'].forEach(s=>{const e=$(s);e&&(e.hidden=true)});$('#hud').hidden=false;$('#multGrp').hidden=$('#demoLbl').hidden=$('[data-act=skip]').hidden=mode==='live';
   $('#rider').innerHTML=`<path id="trail" class="route-line" data-sw="5.5" stroke="#ffffff" opacity=".95" style="filter:drop-shadow(0 0 6px #3dff8f)"/><g class="mk" id="rdr" data-x="0" data-y="0"><circle r="18" fill="#3dff8f" class="pulse" opacity=".4"/><circle r="11.5" fill="#060a10" stroke="#3dff8f" stroke-width="2.6"/><g id="rdrA"><path d="M0-6.8 5.2 5.2 0 2.7-5.2 5.2Z" fill="#3dff8f"/></g></g>`;refreshDeps();
-  const P=pointAt(r,0),rc=viewRect(),k=8;state.follow=true;flyTo(rc.width/2-P.x*k,rc.height*.58-P.y*k,k,650);
+  const P=pointAt(r,0),rc=viewRect(),k=11;state.follow=true;flyTo(rc.width/2-P.x*k,rc.height*.58-P.y*k,k,650);
   $$('.multbtn').forEach(b=>b.classList.toggle('bg-emerald-400/20',+b.dataset.mult===state.mult));$$('.multbtn').forEach(b=>b.classList.toggle('text-emerald-200',+b.dataset.mult===state.mult));
   $('#hBar').style.background=r.hex;
   sfx.start();refreshWeather(true);clearInterval(weatherTimer);weatherTimer=setInterval(()=>refreshWeather(false),15*60*1000);Voice.say(state.lang==='th'?`เริ่มปั่นไป${r.B.th||r.B.n} ระยะทาง ${r.km.toFixed(1)} กิโลเมตร ประมาณ ${r.mins} นาที`:`Starting ${r.name} to ${r.B.n}. ${r.km.toFixed(1)} kilometres, about ${r.mins} minutes.`);
@@ -1120,13 +1113,14 @@ function rideLoop(now){
   const P=pointAt(r,R.s),f=R.s/r.len,rd=$('#rdr');
   if(rd){rd.dataset.x=P.x.toFixed(1);rd.dataset.y=P.y.toFixed(1);rd.setAttribute('transform',`translate(${P.x.toFixed(1)} ${P.y.toFixed(1)}) scale(${(1/cam.k).toFixed(4)})`);$('#rdrA').setAttribute('transform',`rotate(${P.ang.toFixed(0)})`)}
   let i=0;while(i<r.cum.length-1&&r.cum[i+1]<=R.s)i++;$('#trail').setAttribute('d',pathD([...r.pts.slice(0,i+1),[P.x,P.y]]));
-  if(state.follow&&!tw){const rc=viewRect(),rad=P.ang*Math.PI/180,look=12,fx=P.x+Math.sin(rad)*look,fy=P.y-Math.cos(rad)*look;setCam(lerp(cam.tx,rc.width/2-fx*cam.k,.16),lerp(cam.ty,rc.height*.52-fy*cam.k,.16),lerp(cam.k,8,.05))}
+  if(state.follow&&!tw){const rc=viewRect(),rad=P.ang*Math.PI/180,look=12,fx=P.x+Math.sin(rad)*look,fy=P.y-Math.cos(rad)*look;setCam(lerp(cam.tx,rc.width/2-fx*cam.k,.16),lerp(cam.ty,rc.height*.52-fy*cam.k,.16),lerp(cam.k,11,.05))}
   const mi=Math.max(0,r.man.findIndex(m=>m.s>R.s+4)),nm=r.man[mi],dist=Math.max(0,(nm.s-R.s)/PX*TORT);
   if(mi>0&&nm.dir!=='end'){if(dist<.4&&!R.ann.has(mi+'a')){R.ann.add(mi+'a');speakMan(nm,dist,true)}
     if(dist<.06&&!R.ann.has(mi+'b')){R.ann.add(mi+'b');sfx.turn();speakMan(nm,dist,false)}}
   r.holes.forEach((h,hi)=>{const ahead=(h.t*r.len-R.s)/PX*TORT;
     if(ahead>0&&ahead<.16&&!R.warned.has(hi)){R.warned.add(hi);sfx.warn();toast(`Pothole ahead near ${h.near}`,'warn');Voice.say(state.lang==='th'?'ข้างหน้ามีหลุม ระวังด้วย':'Pothole ahead. Slow down.')}
     if(ahead<=0&&!R.holes.has(hi)){R.holes.add(hi);try{navigator.vibrate&&navigator.vibrate(70)}catch(e){}}});
+  if(now-(R.pinAt||0)>2000){R.pinAt=now;proximityCheck(P.x,P.y)}
   if(now-R.hudAt>110){R.hudAt=now;
     const left=(r.len-R.s)/PX*TORT,idx=Math.min(r.trace.length-1,Math.floor(f*(r.trace.length-1)));
     $('#hSpeed').textContent=Math.round(R.speed);$('#hLeft').textContent=left.toFixed(1);$('#hEta').textContent=Math.max(1,Math.round(left/Math.max(R.speed,8)*60));$('#hBar').style.width=(f*100).toFixed(1)+'%';
@@ -1535,17 +1529,44 @@ function safeBadges(r){if(!r.real)return safeBadge('alert','Demo geometry: no re
   +(r.conditionalPct?safeBadge('alert',`${r.conditionalPct}% of sampled ways have conditional access tags; check signs and local restrictions`):'')
   +(r.unmatched>25?safeBadge('alert',`${r.unmatched}% of sampled route segments could not be matched to OSM road ways`):'')}
 
+/* ---- live city layer: sponsored shops, city alerts, rider reports on the map ---- */
+const SHOP_PINS=[PICKUP_SHOP];
+const SBFN='https://mishbgyzhswkiccvwnpi.supabase.co/functions/v1',SBKEY='sb_publishable_jVpZFihicDaNDx1CPEQabA_ryiCqOq9';
+const ALERT_STYLE={accident:['#fb7185','!'],fire:['#f97316','F'],flood:['#38bdf8','W'],roadwork:['#fbbf24','R'],police:['#60a5fa','P'],traffic:['#fbbf24','T'],hazard:['#fb7185','!'],other:['#a78bfa','i']};
+let cityAlerts=[],shopPing=null;
+function cityPinSvg(){let h='';
+  cityAlerts.forEach(a=>{if(!Number.isFinite(a.latitude)||!Number.isFinite(a.longitude))return;const[x,y]=proj(a.latitude,a.longitude),st=ALERT_STYLE[a.alert_type]||ALERT_STYLE.other;
+    h+=`<g class="mk" data-x="${x.toFixed(1)}" data-y="${y.toFixed(1)}"><circle r="12" fill="${st[0]}" opacity=".3" class="pulse"/><circle r="7.5" fill="#060a10" stroke="${st[0]}" stroke-width="2"/><text y="2.8" text-anchor="middle" font-size="8" font-weight="700" fill="${st[0]}">${st[1]}</text></g>`});
+  SHOP_PINS.forEach(s=>{h+=`<g class="mk" data-x="${s.xy[0].toFixed(1)}" data-y="${s.xy[1].toFixed(1)}"><circle r="12" fill="#34d399" opacity=".3" class="pulse"/><circle r="7.5" fill="#060a10" stroke="#34d399" stroke-width="2"/><text y="2.8" text-anchor="middle" font-size="8" font-weight="700" fill="#34d399">S</text></g>`});
+  return h}
+async function refreshCityAlerts(){try{const r=await fetch(SBFN+'/city-alerts',{headers:{apikey:SBKEY}});if(!r.ok)return;const j=await r.json();if(Array.isArray(j.alerts)){cityAlerts=j.alerts;drawRoutes();if(EXTRA.me){const[x,y]=EXTRA.me.xy;proximityCheck(x,y)}}}catch(e){}}
+function showBanner(title,sub,kind,obj){let b=$('#rrBanner');
+  if(!b){b=document.createElement('div');b.id='rrBanner';b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top,0px));z-index:88;max-width:min(92vw,440px);display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(7,15,26,.96);border:1px solid #29425a;color:#e8eef7;font-size:12.5px;box-shadow:0 14px 34px rgba(0,0,0,.5)';document.body.appendChild(b)}
+  b.innerHTML=`<span style="font-weight:800;color:${kind==='shop'?'#34d399':'#fda4af'};white-space:nowrap">${esc(title)}</span>${sub?`<span style="color:#9db0c8;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sub)}</span>`:''}${kind==='shop'?`<button class="btn-ghost !py-1 !px-2.5" data-act="shopGo" data-id="${obj.id}">View</button>`:`<button class="btn-ghost !py-1 !px-2.5" data-act="alertReroute" data-lat="${obj.latitude}" data-lng="${obj.longitude}">Reroute</button>`}<button class="icon-btn !h-7 !w-7" data-act="bannerX" aria-label="Dismiss">${ic('x','h-3.5 w-3.5')}</button>`;
+  clearTimeout(showBanner.t);showBanner.t=setTimeout(()=>{const el=$('#rrBanner');el&&el.remove()},10000)}
+function proximityCheck(x,y){const now=Date.now();let shop=null,sd=6;
+  SHOP_PINS.forEach(s=>{const d=Math.hypot(s.xy[0]-x,s.xy[1]-y);if(d<sd){sd=d;shop=s}});
+  if(shop&&(!shopPing||shopPing.id!==shop.id||now-shopPing.at>180000)){shopPing={id:shop.id,at:now};showBanner(`Visit ${shop.n}`,shop.address,'shop',shop);sfx.ping();Voice.say(state.lang==='th'?`ร้านจักรยานใกล้เส้นทาง ${shop.th||shop.n}`:`Cycle shop ahead: ${shop.n}. Your sponsor pickup point.`);return}
+  let hit=null,hd=12;cityAlerts.forEach(a=>{if(!Number.isFinite(a.latitude))return;const[ax,ay]=proj(a.latitude,a.longitude),d=Math.hypot(ax-x,ay-y);if(d<hd){hd=d;hit=a}});
+  if(hit&&ride&&!(ride.alerted||(ride.alerted=new Set())).has(hit.id)){ride.alerted.add(hit.id);showBanner(hit.title,hit.place_text||'','alert',hit);sfx.warn();Voice.say(state.lang==='th'?`แจ้งเตือน เส้นทางข้างหน้า ${hit.title}`:`Alert on your route ahead: ${hit.title}. You can reroute from the banner.`)}}
+function pinHit(e){const r=viewRect(),wx=(e.clientX-r.left-cam.tx)/cam.k,wy=(e.clientY-r.top-cam.ty)/cam.k;let best=null,bd=16/cam.k;
+  cityAlerts.forEach(a=>{if(!Number.isFinite(a.latitude))return;const[x,y]=proj(a.latitude,a.longitude),d=Math.hypot(x-wx,y-wy);if(d<bd){bd=d;best={type:'alert',a}}});
+  if(!best)SHOP_PINS.forEach(s=>{const d=Math.hypot(s.xy[0]-wx,s.xy[1]-wy);if(d<bd){bd=d;best={type:'shop',s}}});
+  if(!best)return false;
+  if(best.type==='shop'){const s=best.s;openModal(`<div class="p-5"><div class="eyebrow">Sponsored cycle shop</div><h3 class="font-display mt-1 text-[24px] font-bold leading-tight">${esc(s.n)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${esc(s.address)}</p><div class="mt-4 grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Close</button><button class="btn-neon" data-act="shopGo" data-id="${s.id}">Route here</button></div></div>`)}
+  else{const a=best.a;openModal(`<div class="p-5"><div class="eyebrow">Live city alert · ${esc(a.alert_type)}</div><h3 class="font-display mt-1 text-[22px] font-bold leading-tight">${esc(a.title)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${esc(a.place_text||'Location pinned on the map')}${a.note?' — '+esc(a.note):''}</p>${a.source_url?`<a class="btn-ghost mt-4 flex w-full" href="${esc(a.source_url)}" target="_blank" rel="noopener">Read the latest news</a>`:''}<button class="btn-ghost mt-2 w-full" data-act="closeModal">Close</button></div>`)}
+  return true}
 /* ---- start dialog + live mode ---- */
 function chooseMode(id){const r=state.routes.find(x=>x.id===id);if(!r)return;
   const row=(m,c,i,t,d)=>`<button class="choice" style="--cc:${c}" data-act="go" data-id="${id}" data-mode="${m}"><span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg" style="background:${c}33;color:${c}">${ic(i,'h-5 w-5')}</span><span class="min-w-0"><span class="block text-[14px] font-bold">${t}</span><span class="block text-[11.5px] leading-snug text-slate-400">${d}</span></span></button>`;
-  openModal(`<div class="p-5"><div class="eyebrow">Start ${esc(r.name)}</div><h3 class="font-display mt-1 text-[26px] font-bold leading-none">How do you want to ride?</h3><div class="mt-4 flex flex-col gap-2.5">${isPhone()?'':qrRow(id)}${row('live','#3dff8f','locate','Live direction feed',"Follows your GPS and logs bumps from your phone's motion sensors.")}${row('demo','#38bdf8','route','Demo ride',`Moves along the route automatically at its average speed (${r.speed.toFixed(0)} km/h). Sensor data is simulated and demo rides earn no coins.`)}</div><p class="mt-3 text-[11px] leading-snug text-slate-500">Live mode needs location and motion access, so use it on a phone with your hosted link. Claude's preview window usually blocks both.</p><button class="btn-ghost mt-3 w-full" data-act="closeModal">Cancel</button></div>`)}
+  openModal(`<div class="p-5"><div class="eyebrow">Start ${esc(r.name)}</div><h3 class="font-display mt-1 text-[26px] font-bold leading-none">How do you want to ride?</h3><div class="mt-4 flex flex-col gap-2.5">${row('live','#3dff8f','locate','Live direction feed',"Follows your GPS and logs bumps from your phone's motion sensors.")}${row('demo','#38bdf8','route','Demo ride',`Moves along the route automatically at its average speed (${r.speed.toFixed(0)} km/h). Sensor data is simulated and demo rides earn no coins.`)}</div><p class="mt-3 text-[11px] leading-snug text-slate-500">Live mode needs location and motion access, so use it on a phone with your hosted link. Claude's preview window usually blocks both.</p><button class="btn-ghost mt-3 w-full" data-act="closeModal">Cancel</button></div>`)}
 async function rerouteLive(R,lat,lng){if(!ride||ride!==R||R.rerouting)return;R.rerouting=true;R.lastRerouteAttempt=performance.now();toast('Updating route to rejoin the ride…','info');try{const from={id:'live_reroute',n:'Your current location',th:'ตำแหน่งของคุณ',lat,lng,xy:proj(lat,lng),t:'pin'},to=R.r.B,rt=(await osrm([[lat,lng],[to.lat,to.lng]],false))[0];if(!ride||ride!==R)return;const next=mkReal('fastest',rt,from,to,{p:null,side:1},0);next.name='Fastest reroute';R.r=next;R.liveS=0;R.s=0;R.ann.clear();R.warned.clear();R.offSince=0;R.waitingArrival=false;state.routes=[next];state.active=next.id;drawRoutes();renderCards();typeInsight();fitView(next.pts,500);toast('New bike route ready. Follow the updated line.','ok')}catch(e){toast('Could not fetch a reroute yet. Stay safe and keep following the map.','warn')}finally{R.rerouting=false}}
 function liveStart(){const R=ride;if(!navigator.geolocation){toast('No GPS here. Use Demo ride.','warn');return}
   const DM=window.DeviceMotionEvent,att=()=>{R.onm=e=>{const r=R.r,a=e.acceleration;let m=a&&a.x!=null?Math.hypot(a.x,a.y,a.z):0;if(!(a&&a.x!=null)){const g=e.accelerationIncludingGravity||{};m=Math.abs(Math.hypot(g.x||0,g.y||0,g.z||0)-9.81)}
     R.jit=lerp(R.jit,m,.5);if(m>4&&R.gps&&R.gps.speed>5&&performance.now()-(R.lastHole||0)>2500){R.lastHole=performance.now();const P=pointAt(r,R.s);R.lh.push({t:clamp(R.s/r.len,0,1),peak:+m.toFixed(1),near:nearestPoi(P.x,P.y).n,x:P.x,y:P.y});sfx.warn();toast('Bump logged','warn')}};addEventListener('devicemotion',R.onm)};
   if(DM&&DM.requestPermission)DM.requestPermission().then(p=>p==='granted'?att():toast('Motion access denied: no bump data','info')).catch(()=>{});else if(DM)att();
   R.wid=navigator.geolocation.watchPosition(p=>{const r=R.r,c=p.coords;R.cur=[c.latitude,c.longitude,Number.isFinite(c.accuracy)&&c.accuracy>0?c.accuracy:Infinity];const [x,y]=proj(c.latitude,c.longitude),t=performance.now();let bi=0,bd=1e9;for(let i=0;i<r.pts.length;i++){const d=Math.hypot(r.pts[i][0]-x,r.pts[i][1]-y);if(d<bd){bd=d;bi=i}}
-    let sp=(c.speed!=null&&Number.isFinite(c.speed)&&c.speed>=0)?c.speed*3.6:(R.lf&&t>R.lf.t?Math.hypot(x-R.lf.x,y-R.lf.y)/PX/((t-R.lf.t)/3.6e6):NaN);if(!Number.isFinite(sp))sp=R.gpsSpeed!=null?R.gpsSpeed:0;R.gpsSpeed=clamp(sp,0,55);R.gpsAt=t;R.lf={x,y,t};R.gps={speed:R.gpsSpeed};R.gpsPoint=[x,y];R.liveS=Math.max(R.liveS,r.cum[bi]);if(!R.hasInitialFix){R.hasInitialFix=true;state.follow=true;const z=8;cancelTween();setCam(viewRect().width/2-r.pts[bi][0]*z,viewRect().height*.58-r.pts[bi][1]*z,z)}
+    let sp=(c.speed!=null&&Number.isFinite(c.speed)&&c.speed>=0)?c.speed*3.6:(R.lf&&t>R.lf.t?Math.hypot(x-R.lf.x,y-R.lf.y)/PX/((t-R.lf.t)/3.6e6):NaN);if(!Number.isFinite(sp))sp=R.gpsSpeed!=null?R.gpsSpeed:0;R.gpsSpeed=clamp(sp,0,55);R.gpsAt=t;R.lf={x,y,t};R.gps={speed:R.gpsSpeed};R.gpsPoint=[x,y];R.liveS=Math.max(R.liveS,r.cum[bi]);if(!R.hasInitialFix){R.hasInitialFix=true;state.follow=true;const z=11;cancelTween();setCam(viewRect().width/2-r.pts[bi][0]*z,viewRect().height*.58-r.pts[bi][1]*z,z)}
     if(!R.reroutedOnce&&r.ll&&r.ll.length&&hav([c.latitude,c.longitude],r.ll[0])>150){R.reroutedOnce=true;rerouteLive(R,c.latitude,c.longitude)}const dest=[r.B.lat,r.B.lng],destMeters=hav([c.latitude,c.longitude],dest),arrivalRadius=Math.max(30,Math.min(60,R.cur[2]));R.destinationFixes=(Number.isFinite(R.cur[2])&&R.cur[2]<=80&&destMeters<=arrivalRadius)?(R.destinationFixes||0)+1:0;if(R.destinationFixes>=2){R.liveS=r.len;R.s=r.len;finishRide(false);return}
     if(bd>2.4){if(!R.offSince){R.offSince=t;R.off=1;toast('Off route. Rechecking your position…','warn')}else if(t-R.offSince>=1500&&t-(R.lastRerouteAttempt||0)>=5000)rerouteLive(R,c.latitude,c.longitude)}else{R.offSince=0;R.off=0}},
     er=>toast(er.code===1?'Location permission denied. Use Demo ride instead.':'GPS unavailable here','warn'),{enableHighAccuracy:true,maximumAge:1000,timeout:20000})}
@@ -1572,7 +1593,7 @@ function locateMe(interactive){if(!navigator.geolocation){if(interactive)toast('
   if(interactive)toast('Finding your location…','info');
   navigator.geolocation.getCurrentPosition(p=>{const la=p.coords.latitude,ln=p.coords.longitude;mapHasLocation=true;needFit=false;EXTRA.me={id:'me',n:'My location',th:'ตำแหน่งของคุณ',lat:la,lng:ln,xy:proj(la,ln),t:'pin'};drawRoutes();
     if(!state.A&&!ride){state.A='me';populateSelects();replan(false)}
-    const r=viewRect();if(ride){let bi=0,bd=1e9;for(let i=0;i<ride.r.pts.length;i++){const d=Math.hypot(ride.r.pts[i][0]-EXTRA.me.xy[0],ride.r.pts[i][1]-EXTRA.me.xy[1]);if(d<bd){bd=d;bi=i}}const k=8;state.follow=true;cancelTween();setCam(r.width/2-ride.r.pts[bi][0]*k,r.height*.58-ride.r.pts[bi][1]*k,k)}else{const k=7;cancelTween();flyTo(r.width/2-EXTRA.me.xy[0]*k,r.height*.58-EXTRA.me.xy[1]*k,k,650)}
+    const r=viewRect();if(ride){let bi=0,bd=1e9;for(let i=0;i<ride.r.pts.length;i++){const d=Math.hypot(ride.r.pts[i][0]-EXTRA.me.xy[0],ride.r.pts[i][1]-EXTRA.me.xy[1]);if(d<bd){bd=d;bi=i}}const k=11;state.follow=true;cancelTween();setCam(r.width/2-ride.r.pts[bi][0]*k,r.height*.58-ride.r.pts[bi][1]*k,k)}else{const k=9;cancelTween();flyTo(r.width/2-EXTRA.me.xy[0]*k,r.height*.58-EXTRA.me.xy[1]*k,k,650)}
     warmNearby(la,ln)},er=>{if(interactive)toast(er.code===1?'Allow location access to center the map on your position.':'Could not get your location right now.','warn')},{enableHighAccuracy:true,timeout:9000,maximumAge:5000})}
 function replan(fit=true){if(PHONE)return;
   populateSelects();++lrTok;state.routes=[];state.loading='';state.fail='';
@@ -1625,7 +1646,10 @@ document.addEventListener('click',e=>{
   if(!a){const card=T.closest('.route-card');if(card)selectRoute(card.dataset.route);return}
   const act=a.dataset.act,id=a.dataset.id;
   switch(act){
-    case 'start':chooseMode(id);break;case 'go':if(a.dataset.mode==='live')openWakePrompt({type:'route',id,mode:'live'});else{closeModal();startRide(id,a.dataset.mode)}break;case 'retry':loadReal(true);break;case 'qr':showQR(id);break;case 'ask':askJoe();break;case 'status':speakRideStatus();sfx.tap();break;case 'eyes':toggleDim();break;case 'phoneGo':phoneGo();break;
+    case 'start':chooseMode(id);break;case 'go':if(a.dataset.mode==='live')openWakePrompt({type:'route',id,mode:'live'});else{closeModal();startRide(id,a.dataset.mode)}break;case 'retry':loadReal(true);break;case 'ask':askJoe();break;case 'status':speakRideStatus();sfx.tap();break;
+    case 'shopGo':viewShopInRideRouter();break;
+    case 'alertReroute':{const b=$('#rrBanner');b&&b.remove();const la=+a.dataset.lat,ln=+a.dataset.lng;if(ride)rerouteLive(ride,la,ln);else toast('Start a ride first, then reroute around the alert.','info')}break;
+    case 'bannerX':{const b=$('#rrBanner');b&&b.remove()}break;case 'eyes':toggleDim();break;case 'phoneGo':phoneGo();break;
     case 'wake-allow':finishWakePrompt(true);break;case 'wake-skip':finishWakePrompt(false);break;
     case 'pick':selectRoute(id);fitView(state.routes.find(r=>r.id===id).pts,700);break;
     case 'scene':openScene(+a.dataset.i);sfx.tap();break;
@@ -1678,6 +1702,7 @@ function init(){if(PHONE){document.body.classList.add('phone');setTimeout(phoneB
   const sc=state.routes.find(r=>r.id==='scenic');state.lastRide=compileRide(sc,1,sc.mins,true);
   state.A=null;state.B=null;state.routes=[];
   populateSelects();renderCards();drawRoutes();typeInsight();renderPost(false);renderCoins(false);updateCoinUI();renderVoiceUI();
+  refreshCityAlerts();setInterval(refreshCityAlerts,120000);
   $('#sheetToggle').innerHTML=ic('down','h-3.5 w-3.5')+'Hide route details';
   const doFit=()=>{const r=viewRect();if(r.width>0&&needFit&&!mapHasLocation){fitView(allPts(),1);needFit=false;return true}return false};
   requestAnimationFrame(()=>{if(!doFit()){const ro=new ResizeObserver(()=>{if(doFit())ro.disconnect()});ro.observe(svg)}});

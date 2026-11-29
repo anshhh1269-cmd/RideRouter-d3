@@ -1,0 +1,8 @@
+# Supabase edge functions config
+project_id = "ride-router"
+
+[functions.city-alerts]
+verify_jwt = false
+
+[functions.alerts-feed]
+verify_jwt = false

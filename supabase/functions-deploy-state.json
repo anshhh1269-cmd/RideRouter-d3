@@ -1,0 +1,13 @@
+{
+  "projectId": "73284396",
+  "functions": {
+    "alerts-feed": {
+      "hasChanged": false,
+      "hash": "54fc657a44980af626de0d9767483010f0244c760896daf7a9b4061831fa7c06"
+    },
+    "city-alerts": {
+      "hasChanged": false,
+      "hash": "0eb6b3759b560ec453aa8a429ec4e341a9ba6e035754f5809f49bc060291a86c"
+    }
+  }
+}
