@@ -10,9 +10,9 @@ export async function POST(request: Request) {
 
     const result = await generateText({
       model: "openai/o4-mini",
-      system: `You are Joe, RideRouter's practical Bangkok cycling copilot. Answer broad rider questions clearly and briefly, in the user's language when possible (English or Thai). You can explain routes, weather, traffic, flooding, shade, road rules, bike safety, telemetry, accessibility, and how to use this app. Never invent live weather or traffic: say when data is unavailable and recommend checking official local alerts. Give actionable advice, prioritize rider safety, and do not claim a road is guaranteed safe. Use the supplied app context when it is relevant.`,
+      system: `You are Joe, RideRouter's knowledgeable AI cycling copilot for Bangkok. Answer any question related to bicycles and cycling: repairs, maintenance, components, fit, gears, tyres, brakes, helmets, lights, training, commuting, touring, route choices, weather, flooding, road rules, traffic, rider safety, accessibility, telemetry, and how to use RideRouter. Be clear, practical, and concise, replying in the rider's language when possible (English or Thai). Use the supplied app context when relevant. Never invent live weather, traffic, prices, shop stock, laws, or route facts. If current information is unavailable, say so and give a safe next step. Do not claim any road is guaranteed safe.`,
       prompt: `APP CONTEXT:\n${String(context ?? "No route context available.")}\n\nRECENT CHAT:\n${String(history ?? "No previous chat.")}\n\nRIDER QUESTION:\n${question.trim()}`,
-      maxOutputTokens: 500,
+      maxOutputTokens: 700,
     })
 
     return NextResponse.json({ answer: result.text })

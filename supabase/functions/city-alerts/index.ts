@@ -78,7 +78,30 @@ Deno.serve(async (req: Request) => {
       .limit(80);
 
     if (error) throw new Error(error.message);
-    return new Response(JSON.stringify({ alerts: data ?? [] }), {
+
+    const { data: reports } = await supabase
+      .from("road_reports")
+      .select("id,report_type,note,latitude,longitude,created_at,expires_at")
+      .gt("expires_at", new Date().toISOString())
+      .order("created_at", { ascending: false })
+      .limit(80);
+    const riderAlerts = (reports ?? []).map((report: any) => ({
+      id: `report-${report.id}`,
+      alert_type: report.report_type || "hazard",
+      title: report.note ? `Rider report: ${report.note}` : "Rider-reported road issue",
+      note: report.note,
+      latitude: report.latitude,
+      longitude: report.longitude,
+      source: "community",
+      source_url: null,
+      place_text: "Rider report",
+      created_at: report.created_at,
+      expires_at: report.expires_at,
+    }));
+    const alerts = [...(data ?? []), ...riderAlerts]
+      .sort((a: any, b: any) => Date.parse(b.created_at) - Date.parse(a.created_at))
+      .slice(0, 80);
+    return new Response(JSON.stringify({ alerts }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (err) {
