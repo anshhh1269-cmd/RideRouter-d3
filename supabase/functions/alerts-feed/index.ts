@@ -14,9 +14,14 @@ const FEEDS: { url: string; parse: (j: any) => any[] }[] = [
     parse: (j) => {
       const items: any[] = Array.isArray(j?.rss?.channel?.item) ? j.rss.channel.item : j?.rss?.channel?.item ? [j.rss.channel.item] : [];
       return items.slice(0, 20).map((it: any) => {
-        const txt = `${it.title ?? ""} ${it.description ?? ""}`;
-        const m = txt.match(/([+-]?\d+\.\d+)\s*,?\s*([+-]?\d+\.\d+)/);
-        const lat = m ? Number(m[1]) : null, lng = m ? Number(m[2]) : null;
+        let lat: number | null = null, lng: number | null = null;
+        const geo = String(it.geo ?? "").trim();
+        if (geo) { const p = geo.split(/[\s,]+/); if (p.length === 2 && isFinite(+p[0]) && isFinite(+p[1])) { lat = +p[0]; lng = +p[1]; } }
+        if (lat == null) {
+          const txt = `${it.title ?? ""} ${it.description ?? ""}`;
+          const m = txt.match(/([+-]?\d+\.\d+)\s*,?\s*([+-]?\d+\.\d+)/);
+          if (m) { lat = Number(m[1]); lng = Number(m[2]); }
+        }
         return {
           title: String(it.title ?? "Disaster alert").slice(0, 160),
           latitude: lat, longitude: lng,
