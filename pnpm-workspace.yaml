@@ -1,3 +1,4 @@
+packages: []
 pmOnFail: ignore
 
 minimumReleaseAgeExclude:
