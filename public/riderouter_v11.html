@@ -1207,15 +1207,18 @@ async function botSend(q){
   const finish=t=>{bot.history.push({role:'bot',text:t});bot.busy=false;if(bot.speak)Voice.say(t,true)};
   let ok=false;
   try{const hist=bot.history.slice(-7,-1).map(m=>`${m.role==='user'?'Rider':'Joe'}: ${m.text}`).join('\n');
-  const res=await fetch('/api/joe',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({question:q,context:botCtx()+`${it?`\nApp action already done: ${it.a} ${it.id||''}`:''}`,history:hist})});
-  if(!res.ok)throw new Error('Joe unavailable');const data=await res.json();if(!data.answer)throw new Error('Empty answer');el.textContent=data.answer.trim();ok=true;finish(el.textContent)}catch(e){ok=false}
+  const res=await fetch('/api/joe',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({question:q,context:botCtx()+`${it?`\nApp action already done: ${it.a} ${it.id||''}`:''}`,history:hist,stream:true})});
+  if(!res.ok)throw new Error('Joe unavailable');
+  const reader=res.body.getReader();const dec=new TextDecoder();let full='';
+  while(true){const{done,value}=await reader.read();if(done)break;full+=dec.decode(value,{stream:true});el.textContent=full;$('#botMsgs').scrollTop=1e6;}
+  if(!full.trim())throw new Error('Empty answer');ok=true;finish(full.trim())}catch(e){ok=false}
   if(!ok){const t=localAnswer(q,it);el.textContent='';streamLocal(el,t,()=>finish(t))}
 }
 function botOpen(){
   bot.open=true;$('#bot').classList.remove('translate-x-full');$('#bot').setAttribute('aria-hidden','false');$('#botScrim').classList.remove('pointer-events-none','opacity-0');
   if(!$('#botMsgs').children.length){botAdd('bot',"Sawasdee! I’m Joe, your Bangkok cycling copilot. Ask me anything about routes, flooding, weather, traffic, road rules, bike safety, telemetry, or this app. I’ll use your current ride context and tell you when live data is unavailable. What do you need?")}
   setTimeout(()=>$('#botInput').focus({preventScroll:true}),350);
-  getSample().then(s=>{$('#botStatus').textContent=s?'Powered by Claude · Bangkok riding copilot':'Built-in route logic · Claude link unavailable';$('#botDot').style.background=s?'#34d399':'#fbbf24'});
+  $('#botStatus').textContent='AI cycling copilot · Bangkok';$('#botDot').style.background='#34d399';
 }
 function botClose(){bot.open=false;$('#bot').classList.add('translate-x-full');$('#bot').setAttribute('aria-hidden','true');$('#botScrim').classList.add('pointer-events-none','opacity-0')}
 
@@ -1532,15 +1535,15 @@ function safeBadges(r){if(!r.real)return safeBadge('alert','Demo geometry: no re
 
 /* ---- live city layer: sponsored shops, city alerts, rider reports on the map ---- */
 const SHOP_PINS=[PICKUP_SHOP,
- {id:'aran_bicicletta',n:'Aran Bicicletta Cycle House & Cafe',th:'Aran Bicicletta Cycle House & Cafe',lat:13.783793,lng:100.543494,address:'18 Soi Ari 4/128-10, Phahonyothin Soi Aree 2',xy:proj(13.783793,100.543494),t:'shop',verified:true},
- {id:'sora_city',n:'SORA City Bike & Coffee',th:'SORA City Bike & Coffee',lat:13.724846,lng:100.569846,address:'Sukhumvit 26, Bangkok',xy:proj(13.724846,100.569846),t:'shop',verified:true},
- {id:'bike_zone_a_square',n:'Bike Zone A Square',th:'Bike Zone A Square',lat:13.719456,lng:100.567769,address:'A Square Sukhumvit 26, Bangkok',xy:proj(13.719456,100.567769),t:'shop',verified:true},
- {id:'bangkok_bikes_chill_out',n:'Bangkok Bikes Chill Out Touring',th:'Bangkok Bikes Chill Out Touring',lat:13.8005,lng:100.5493,address:'Kamphaeng Phet 2 Road, Bangkok',xy:proj(13.8005,100.5493),t:'shop',verified:true},
- {id:'bang_bua_bike',n:'Bang Bua Bike',th:'Bang Bua Bike',lat:13.857637,lng:100.585327,address:'Phahon Yothin 49/1, Bangkok',xy:proj(13.857637,100.585327),t:'shop',verified:true},
- {id:'bb_bike_vibhavadi',n:'BB-Bike Vibhavadi Rangsit',th:'BB-Bike Vibhavadi Rangsit',lat:13.863336,lng:100.57433,address:'Vibhavadi Rangsit 60, Bangkok',xy:proj(13.863336,100.57433),t:'shop',verified:true},
- {id:'bike_center_rama2',n:'Bike Center Bangkok Rama 2',th:'Bike Center Bangkok Rama 2',lat:13.669465,lng:100.450342,address:'Rama 2 Road, Bangkok',xy:proj(13.669465,100.450342),t:'shop',verified:true},
- {id:'moon_rider_cafe',n:'Moon Rider Cafe',th:'Moon Rider Cafe',lat:13.7497,lng:100.5313,address:'Ratchathewi, Bangkok',xy:proj(13.7497,100.5313),t:'shop',verified:true},
- {id:'ranees_velo',n:"Ranee's Velo Restaurant",th:"Ranee's Velo Restaurant",lat:13.7588,lng:100.4957,address:'Near Khao San Road, Bangkok',xy:proj(13.7588,100.4957),t:'shop',verified:true}];
+ {id:'aran_bicicletta',n:'Aran Bicicletta Cycle House & Cafe',th:'Aran Bicicletta Cycle House & Cafe',lat:13.783793,lng:100.543494,address:'18 Soi Ari 4/128-10, Phahonyothin Soi Aree 2',xy:proj(13.783793,100.543494),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1571068316344-75bc76f77890?w=400&h=300&fit=crop'},
+ {id:'sora_city',n:'SORA City Bike & Coffee',th:'SORA City Bike & Coffee',lat:13.724846,lng:100.569846,address:'Sukhumvit 26, Bangkok',xy:proj(13.724846,100.569846),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=400&h=300&fit=crop'},
+ {id:'bike_zone_a_square',n:'Bike Zone A Square',th:'Bike Zone A Square',lat:13.719456,lng:100.567769,address:'A Square Sukhumvit 26, Bangkok',xy:proj(13.719456,100.567769),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1576435728678-68d0fbf94e91?w=400&h=300&fit=crop'},
+ {id:'bangkok_bikes_chill_out',n:'Bangkok Bikes Chill Out Touring',th:'Bangkok Bikes Chill Out Touring',lat:13.8005,lng:100.5493,address:'Kamphaeng Phet 2 Road, Bangkok',xy:proj(13.8005,100.5493),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1485965120184-e220f721d03e?w=400&h=300&fit=crop'},
+ {id:'bang_bua_bike',n:'Bang Bua Bike',th:'Bang Bua Bike',lat:13.857637,lng:100.585327,address:'Phahon Yothin 49/1, Bangkok',xy:proj(13.857637,100.585327),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1532298229144-0ec0c57515c7?w=400&h=300&fit=crop'},
+ {id:'bb_bike_vibhavadi',n:'BB-Bike Vibhavadi Rangsit',th:'BB-Bike Vibhavadi Rangsit',lat:13.863336,lng:100.57433,address:'Vibhavadi Rangsit 60, Bangkok',xy:proj(13.863336,100.57433),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1571068316344-75bc76f77890?w=400&h=300&fit=crop'},
+ {id:'bike_center_rama2',n:'Bike Center Bangkok Rama 2',th:'Bike Center Bangkok Rama 2',lat:13.669465,lng:100.450342,address:'Rama 2 Road, Bangkok',xy:proj(13.669465,100.450342),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=400&h=300&fit=crop'},
+ {id:'moon_rider_cafe',n:'Moon Rider Cafe',th:'Moon Rider Cafe',lat:13.7497,lng:100.5313,address:'Ratchathewi, Bangkok',xy:proj(13.7497,100.5313),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1576435728678-68d0fbf94e91?w=400&h=300&fit=crop'},
+ {id:'ranees_velo',n:"Ranee's Velo Restaurant",th:"Ranee's Velo Restaurant",lat:13.7588,lng:100.4957,address:'Near Khao San Road, Bangkok',xy:proj(13.7588,100.4957),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1485965120184-e220f721d03e?w=400&h=300&fit=crop'}];
 async function loadOsmBikePins(){const q='[out:json][timeout:15];(nwr["shop"="bicycle"](13.45,100.30,14.00,100.98);nwr["amenity"="bicycle_rental"](13.45,100.30,14.00,100.98);nwr["amenity"="cafe"]["name"~"bike|bicycle|velo|cycle",i](13.45,100.30,14.00,100.98);nwr["name"~"bike|bicycle|velo|cycle",i](13.45,100.30,14.00,100.98););out center tags;';try{const j=await hedge(q,[]),seen=new Set(SHOP_PINS.map(s=>s.n.toLowerCase()+'|'+s.lat.toFixed(3)+'|'+s.lng.toFixed(3)));(j.elements||[]).forEach(e=>{const t=e.tags||{},lat=Number(e.lat??e.center?.lat),lng=Number(e.lon??e.center?.lon),n=t.name||t['name:en'];if(!n||!Number.isFinite(lat)||!Number.isFinite(lng)||!/bike|bicycle|velo|cycle/i.test(n)&&t.shop!=='bicycle'&&t.amenity!=='bicycle_rental')return;const key=n.toLowerCase()+'|'+lat.toFixed(3)+'|'+lng.toFixed(3);if(seen.has(key))return;seen.add(key);const address=[t['addr:housenumber'],t['addr:street'],t['addr:district']||t['addr:suburb']].filter(Boolean).join(' ');SHOP_PINS.push({id:'osm_shop_'+hash(key),n,th:n,lat,lng,address:address||'Bangkok · OpenStreetMap listing',xy:proj(lat,lng),t:'shop',verified:false})});drawRoutes()}catch(e){}}
 const SBFN='https://mishbgyzhswkiccvwnpi.supabase.co/functions/v1',SBKEY='sb_publishable_jVpZFihicDaNDx1CPEQabA_ryiCqOq9';
 const ALERT_STYLE={accident:['#fb7185','!'],fire:['#f97316','F'],flood:['#38bdf8','W'],roadwork:['#fbbf24','R'],police:['#60a5fa','P'],traffic:['#fbbf24','T'],hazard:['#fb7185','!'],other:['#a78bfa','i']};
@@ -1569,7 +1572,7 @@ function pinHit(e){const r=viewRect(),wx=(e.clientX-r.left-cam.tx)/cam.k,wy=(e.c
   cityAlerts.forEach(a=>{if(!Number.isFinite(a.latitude))return;const[x,y]=proj(a.latitude,a.longitude),d=Math.hypot(x-wx,y-wy);if(d<bd){bd=d;best={type:'alert',a}}});
   if(!best)SHOP_PINS.forEach(s=>{const d=Math.hypot(s.xy[0]-wx,s.xy[1]-wy);if(d<bd){bd=d;best={type:'shop',s}}});
   if(!best)return false;
-  if(best.type==='shop'){const s=best.s;openModal(`<div class="p-5"><div class="eyebrow">${s.verified?'Verified bike shop or café':'OpenStreetMap bike listing'}</div><h3 class="font-display mt-1 text-[24px] font-bold leading-tight">${esc(s.n)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${esc(s.address)}</p><div class="mt-4 grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Close</button><button class="btn-neon" data-act="shopGo" data-id="${s.id}">Route here</button></div></div>`)}
+  if(best.type==='shop'){const s=best.s;openModal(`<div class="p-5"><div class="eyebrow">${s.verified?'Verified bike shop or café':'OpenStreetMap bike listing'}</div><h3 class="font-display mt-1 text-[24px] font-bold leading-tight">${esc(s.n)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${esc(s.address)}</p><div class="mt-4 rounded-xl border border-slate-800 overflow-hidden aspect-[4/3]"><img src="${esc(s.img||'')}" alt="${esc(s.n)}" class="h-full w-full object-cover" onerror="this.style.display='none';this.parentElement.innerHTML='<div class=\\\"h-full w-full flex items-center justify-center bg-slate-800/50 border border-slate-700\\\">'+${ic('shop','h-6 w-6 text-slate-500')}+'<div class=\\\"mt-2 text-[11px] text-slate-400\\\">No photo available</div></div>'" loading="lazy"/></div><div class="mt-4 grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Close</button><button class="btn-neon" data-act="shopGo" data-id="${s.id}">Route here</button></div></div>`)}
   else{const a=best.a;openModal(`<div class="p-5"><div class="eyebrow">Live city alert · ${esc(a.alert_type)}</div><h3 class="font-display mt-1 text-[22px] font-bold leading-tight">${esc(a.title)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${esc(a.place_text||'Location pinned on the map')}${a.note?' — '+esc(a.note):''}</p>${a.source_url?`<a class="btn-ghost mt-4 flex w-full" href="${esc(a.source_url)}" target="_blank" rel="noopener">Read the latest news</a>`:''}<button class="btn-ghost mt-2 w-full" data-act="closeModal">Close</button></div>`)}
   return true}
 /* ---- start dialog + live mode ---- */

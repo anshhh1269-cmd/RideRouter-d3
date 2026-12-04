@@ -6,16 +6,45 @@ const OVERPASS_ENDPOINTS = [
   "https://z.overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
   "https://overpass.private.coffee/api/interpreter",
+  "https://overpass.openstreetmap.fr/api/interpreter",
 ]
 const ROAD_TAGS = [
-  "highway", "name", "name:en", "ref", "maxspeed", "maxspeed:forward", "lanes",
-  "bicycle", "bicycle:conditional", "access", "access:conditional", "cycleway",
-  "cycleway:left", "cycleway:right", "cycleway:both", "oneway", "oneway:bicycle",
-  "bridge", "motorroad", "expressway", "junction", "segregated", "surface",
-  "smoothness", "tracktype", "lit",
+  "highway",
+  "name",
+  "name:en",
+  "ref",
+  "maxspeed",
+  "maxspeed:forward",
+  "lanes",
+  "bicycle",
+  "bicycle:conditional",
+  "access",
+  "access:conditional",
+  "cycleway",
+  "cycleway:left",
+  "cycleway:right",
+  "cycleway:both",
+  "oneway",
+  "oneway:bicycle",
+  "bridge",
+  "motorroad",
+  "expressway",
+  "junction",
+  "segregated",
+  "surface",
+  "smoothness",
+  "tracktype",
+  "lit",
 ]
 const BANGKOK = { south: 13.35, west: 100.25, north: 14.05, east: 101.03 }
-type OverpassElement = { type?: string; id?: number; nodes?: number[]; tags?: Record<string, unknown>; geometry?: Array<{ lat?: number; lon?: number }> }
+
+type OverpassElement = {
+  type?: string
+  id?: number
+  nodes?: number[]
+  tags?: Record<string, unknown>
+  geometry?: Array<{ lat?: number; lon?: number }>
+}
 type OverpassResponse = { elements: OverpassElement[] }
 
 function coordinate(params: URLSearchParams, key: string) {
@@ -24,19 +53,27 @@ function coordinate(params: URLSearchParams, key: string) {
 }
 
 function validBounds(south: number, west: number, north: number, east: number, maxSpan: number) {
-  return south >= BANGKOK.south && west >= BANGKOK.west && north <= BANGKOK.north && east <= BANGKOK.east &&
-    south < north && west < east && north - south <= maxSpan && east - west <= maxSpan
+  return (
+    south >= BANGKOK.south &&
+    west >= BANGKOK.west &&
+    north <= BANGKOK.north &&
+    east <= BANGKOK.east &&
+    south < north &&
+    west < east &&
+    north - south <= maxSpan &&
+    east - west <= maxSpan
+  )
 }
 
 async function fetchOverpass(query: string): Promise<OverpassResponse> {
   let winnerChosen = false
   const controllers: AbortController[] = []
   const requests = OVERPASS_ENDPOINTS.map(async (endpoint, index) => {
-    if (index) await new Promise((resolve) => setTimeout(resolve, index * 1200))
+    if (index) await new Promise((resolve) => setTimeout(resolve, index * 100))
     if (winnerChosen) throw new Error("Another OSM mirror responded first")
     const controller = new AbortController()
     controllers.push(controller)
-    const timeout = setTimeout(() => controller.abort(), 6500)
+    const timeout = setTimeout(() => controller.abort(), 5000)
     try {
       const response = await fetch(endpoint, {
         method: "POST",
@@ -70,7 +107,9 @@ async function fetchOverpass(query: string): Promise<OverpassResponse> {
 
 function selectRoadTags(tags: Record<string, unknown> = {}) {
   return Object.fromEntries(
-    Object.entries(tags).filter(([key, value]) => ROAD_TAGS.includes(key) && typeof value === "string" && value.length <= 160),
+    Object.entries(tags).filter(
+      ([key, value]) => ROAD_TAGS.includes(key) && typeof value === "string" && value.length <= 160
+    )
   )
 }
 
@@ -81,8 +120,17 @@ export async function GET(request: Request) {
   const north = coordinate(params, "north")
   const east = coordinate(params, "east")
 
-  if (south === null || west === null || north === null || east === null || !validBounds(south, west, north, east, 0.012)) {
-    return NextResponse.json({ error: "Invalid Bangkok road-data tile." }, { status: 400 })
+  if (
+    south === null ||
+    west === null ||
+    north === null ||
+    east === null ||
+    !validBounds(south, west, north, east, 0.012)
+  ) {
+    return NextResponse.json(
+      { error: "Invalid Bangkok road-data tile." },
+      { status: 400 }
+    )
   }
 
   const bbox = [south, west, north, east].map((value) => value.toFixed(5)).join(",")
@@ -90,31 +138,45 @@ export async function GET(request: Request) {
   try {
     const payload = await fetchOverpass(query)
     const elements = payload.elements
-      .filter((element) => element.type === "way" && element.geometry?.length && element.geometry.length > 1)
+      .filter(
+        (element) =>
+          element.type === "way" && element.geometry?.length && element.geometry.length > 1
+      )
       .slice(0, 12000)
       .map((element) => ({
         id: element.id,
         tags: selectRoadTags(element.tags),
         geometry: (element.geometry ?? [])
-          .filter((point): point is { lat: number; lon: number } =>
-            typeof point.lat === "number" && Number.isFinite(point.lat) &&
-            typeof point.lon === "number" && Number.isFinite(point.lon),
+          .filter(
+            (point): point is { lat: number; lon: number } =>
+              typeof point.lat === "number" &&
+              Number.isFinite(point.lat) &&
+              typeof point.lon === "number" &&
+              Number.isFinite(point.lon)
           )
           .map((point) => ({ lat: point.lat, lon: point.lon })),
       }))
 
     return NextResponse.json(
       { elements },
-      { headers: { "cache-control": "public, s-maxage=3600, stale-while-revalidate=86400" } },
+      {
+        headers: {
+          "cache-control": "public, s-maxage=3600, stale-while-revalidate=86400",
+        },
+      }
     )
   } catch {
-    return NextResponse.json({ error: "OpenStreetMap road-tag servers are unavailable." }, { status: 503 })
+    return NextResponse.json(
+      { error: "OpenStreetMap road-tag servers are unavailable." },
+      { status: 503 }
+    )
   }
 }
 
 export async function POST(request: Request) {
   const contentLength = Number(request.headers.get("content-length") || 0)
-  if (contentLength > 80000) return NextResponse.json({ error: "Node list is too large." }, { status: 413 })
+  if (contentLength > 80000)
+    return NextResponse.json({ error: "Node list is too large." }, { status: 413 })
 
   let body: { nodes?: unknown; bbox?: unknown }
   try {
@@ -124,18 +186,27 @@ export async function POST(request: Request) {
   }
 
   if (!Array.isArray(body.nodes) || body.nodes.length < 3 || body.nodes.length > 4000) {
-    return NextResponse.json({ error: "Invalid OSM route-node list." }, { status: 400 })
+    return NextResponse.json(
+      { error: "Invalid OSM route-node list." },
+      { status: 400 }
+    )
   }
   const nodes = [...new Set(body.nodes)]
   if (!nodes.every((node): node is number => Number.isSafeInteger(node) && node > 0)) {
-    return NextResponse.json({ error: "OSM node IDs must be positive integers." }, { status: 400 })
+    return NextResponse.json(
+      { error: "OSM node IDs must be positive integers." },
+      { status: 400 }
+    )
   }
   if (!Array.isArray(body.bbox) || body.bbox.length !== 4 || !body.bbox.every((value) => typeof value === "number" && Number.isFinite(value))) {
     return NextResponse.json({ error: "A route bounding box is required." }, { status: 400 })
   }
   const [south, west, north, east] = body.bbox as number[]
   if (!validBounds(south, west, north, east, 0.55)) {
-    return NextResponse.json({ error: "Route node bounds must be within Bangkok." }, { status: 400 })
+    return NextResponse.json(
+      { error: "Route node bounds must be within Bangkok." },
+      { status: 400 }
+    )
   }
 
   const bbox = [south, west, north, east].map((value) => value.toFixed(5)).join(",")
@@ -143,17 +214,21 @@ export async function POST(request: Request) {
   try {
     const payload = await fetchOverpass(query)
     const elements = payload.elements
-      .filter((element): element is OverpassElement & { nodes: number[] } =>
-        element.type === "way" && Array.isArray(element.nodes),
+      .filter(
+        (element): element is OverpassElement & { nodes: number[] } =>
+          element.type === "way" && Array.isArray(element.nodes)
       )
       .slice(0, 12000)
       .map((element) => ({ type: "way", id: element.id, nodes: element.nodes, tags: selectRoadTags(element.tags) }))
     return NextResponse.json(
       { elements },
-      { headers: { "cache-control": "public, s-maxage=3600, stale-while-revalidate=86400" } },
+      { headers: { "cache-control": "public, s-maxage=3600, stale-while-revalidate=86400" } }
     )
   } catch {
-    return NextResponse.json({ error: "OpenStreetMap route-node data is unavailable." }, { status: 503 })
+    return NextResponse.json(
+      { error: "OpenStreetMap route-node data is unavailable." },
+      { status: 503 }
+    )
   }
 }
 
