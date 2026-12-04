@@ -1031,7 +1031,7 @@ async function pickupNow(id){
  }catch(error){if(button){button.disabled=false;button.innerHTML=`${ic('bike','h-4 w-4')}Pick up now`};toast(error.code===1?'Allow location access to route to the shop, or choose Later.':'Could not get your location. Try again or choose Later.','warn')}
 }
 function viewShopInRideRouter(id){
- const shop=SHOP_PINS.find(s=>s.id===id)||PICKUP_SHOP,hasStart=!!endpoint(state.A);EXTRA.pickup_shop=shop;state.B=shop.id;state.active='fastest';closeModal();setTab('map');populateSelects();replan(true);
+ const shop=SHOP_PINS.find(s=>s.id===id)||PICKUP_SHOP,hasStart=!!endpoint(state.A);EXTRA[shop.id]=shop;EXTRA.pickup_shop=shop;state.B=shop.id;state.active='fastest';closeModal();setTab('map');populateSelects();replan(true);
  if(!navigator.geolocation){if(!hasStart)toast(`${shop.n} is set as your destination. Add a start location to see routes.`,'info');return}
  if(!hasStart)toast(`${shop.n} is set as your destination. Getting your current location…`,'info');
  navigator.geolocation.getCurrentPosition(pos=>{const {latitude,longitude}=pos.coords,from={id:'shop_view_start',n:'Your current location',th:'ตำแหน่งของคุณ',lat:latitude,lng:longitude,xy:proj(latitude,longitude),t:'pin'};EXTRA.shop_view_start=from;state.A=from.id;populateSelects();replan(true)},()=>{if(!hasStart)toast(`${shop.n} is set as your destination. Add a start location to see cycling routes.`,'info')},{enableHighAccuracy:true,timeout:8000,maximumAge:30000});
