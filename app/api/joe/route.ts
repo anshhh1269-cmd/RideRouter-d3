@@ -66,7 +66,9 @@ export async function POST(request: Request) {
   const cacheKey = q.toLowerCase()
   const cached = cacheGet(cacheKey)
   if (cached) {
-    return NextResponse.json({ answer: cached, cached: true })
+    return stream
+      ? new Response(cached, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-cache" } })
+      : NextResponse.json({ answer: cached, cached: true })
   }
 
   const prompt = `APP CONTEXT:\n${String(context ?? "No route context available.")}\n\nRECENT CHAT:\n${String(history ?? "No previous chat.")}\n\nRIDER QUESTION:\n${q}`
