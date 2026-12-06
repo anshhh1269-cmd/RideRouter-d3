@@ -1267,7 +1267,13 @@ async function botSend(q){
   const reader=res.body.getReader();const dec=new TextDecoder();let full='';
   while(true){const{done,value}=await reader.read();if(done)break;full+=dec.decode(value,{stream:true});el.textContent=full;$('#botMsgs').scrollTop=1e6;}
   if(!full.trim())throw new Error('Empty answer');ok=true;finish(full.trim())}catch(e){ok=false}
-  if(!ok){const t=localAnswer(q,it);el.textContent='';streamLocal(el,t,()=>finish(t))}
+    // The AI comes first. The canned script below is ONLY for instant deterministic
+  // intents (route stats, weather readout). Anything else must never masquerade
+  // as an AI answer, so Joe says plainly that his AI brain is unreachable.
+  if(!ok){
+    const t=it?'Here is what I can do in the app itself: '+localAnswer(q,it):'My AI brain is unreachable right now, so I cannot answer that reliably. Check your connection or try again in a moment — everything else in RideRouter still works.';
+    el.textContent='';streamLocal(el,t,()=>finish(t));
+  }
 }
 function botOpen(){
   bot.open=true;$('#bot').classList.remove('translate-x-full');$('#bot').setAttribute('aria-hidden','false');$('#botScrim').classList.remove('pointer-events-none','opacity-0');
@@ -1376,7 +1382,7 @@ function rate(t){
   risk+=surfaceRisk*.45+smoothnessRisk*.35+tracktypeRisk;
   if((new Date().getHours()<6||new Date().getHours()>=19)&&t.lit==='no')risk+=.1;
   risk=clamp(risk,0,1);
-  const crossRisk=clamp((w-1)/4*.6+Math.max(0,lanes-2)*.12+(ms!=null&&ms>=50?.2:0),0,1);
+  const sigN=Number(t._signals)||0,croN=Number(t._crossings)||0,crossWait=sigN>0?.3+Math.min(.3,sigN*.12)+(lanes>=3?.15:0):croN>0?.12+Math.min(.12,croN*.06):0;const crossRisk=clamp((w-1)/4*.6+Math.max(0,lanes-2)*.12+(ms!=null&&ms>=50?.2:0)+crossWait,0,1);
   return{name:t.name||t['name:en']||t.ref||(hw?hw.replace(/_/g,' ')+' (unnamed)':'Unnamed'),hw,ms,inf:!hasSpeed&&ms!=null,lanes,lanesInf:!hasLanes,bridge:brg,major,bike:bikeFacility,bikeFacility,bikeAllowed,bicycle,access,conditionalAccess,greenway,surface,surfaceKnown,surfaceRisk,smoothness,smoothnessKnown,smoothnessRisk,tracktypeRisk,accessLimited:bicycle==='destination'||access==='destination',spd:sv,cls,congestion,congLabel:rush?'heavy traffic':offpeak?'light traffic':'moderate traffic',risk,crossRisk};}
 const hav=(a,b)=>kmBetween(a[0],a[1],b[0],b[1])*1000;
 /* Fast path: OSRM tells us exactly which OSM nodes each route runs over. One small Overpass query returns only the ways
@@ -1413,7 +1419,7 @@ const TILE=.01,TILES=new Map(),SKIP='steps|corridor|platform|proposed|constructi
 const SAFETY_SCAN_LIMIT=6500, TILE_REQUEST_LIMIT=2600;
 /* One small Overpass query per ~1 km tile, tried across several mirrors, cached for the session.
    Big around-polyline queries are what time out; small bbox tiles are cheap for the server. */
-const TKEEP=['highway','name','name:en','ref','maxspeed','maxspeed:forward','lanes','bicycle','bicycle:conditional','access','access:conditional','cycleway','cycleway:left','cycleway:right','cycleway:both','oneway','oneway:bicycle','bridge','motorroad','expressway','junction','segregated','surface','smoothness','tracktype','lit'];
+const TKEEP=['highway','name','name:en','ref','maxspeed','maxspeed:forward','lanes','bicycle','bicycle:conditional','access','access:conditional','cycleway','cycleway:left','cycleway:right','cycleway:both','oneway','oneway:bicycle','bridge','motorroad','expressway','junction','segregated','surface','smoothness','tracktype','lit','crossing','crossing:signals'];
 let idbP;const idb=()=>idbP||(idbP=new Promise(res=>{try{const r=indexedDB.open('rr_tiles',1);r.onupgradeneeded=()=>r.result.createObjectStore('t');r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}}));
 async function idbGet(k){const d=await idb();return d?new Promise(res=>{try{const q=d.transaction('t').objectStore('t').get(k);q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)}catch(e){res(null)}}):null}
 async function idbSet(k,v){const d=await idb();if(d)try{d.transaction('t','readwrite').objectStore('t').put(v,k)}catch(e){}}
@@ -1428,11 +1434,11 @@ function hedge(q,errs){return new Promise((res,rej)=>{const cs=[],n=Math.min(3,M
   go()})}
 function fetchTile(ti,tj,errs){
   const key=ti+'_'+tj;if(TILES.has(key))return TILES.get(key);
-const pad=.0004,south=ti*TILE-pad,west=tj*TILE-pad,north=(ti+1)*TILE+pad,east=(tj+1)*TILE+pad,q=`[out:json][timeout:5];way["highway"]["highway"!~"^(${SKIP})$"](${south.toFixed(5)},${west.toFixed(5)},${north.toFixed(5)},${east.toFixed(5)});out tags geom qt;`;
-  const pr=(async()=>{const c=await idbGet('v3_'+key);if(c&&Date.now()-c.t<6048e5)return hydrate(c.w);
+const pad=.0004,south=ti*TILE-pad,west=tj*TILE-pad,north=(ti+1)*TILE+pad,east=(tj+1)*TILE+pad,q=`[out:json][timeout:5];(way["highway"]["highway"!~"^(${SKIP})$"];node["highway"~"^(crossing|traffic_signals)$"](${south.toFixed(5)},${west.toFixed(5)},${north.toFixed(5)},${east.toFixed(5)}););out tags geom qt;`;
+  const pr=(async()=>{const c=await idbGet('v4_'+key);if(c&&Date.now()-c.t<6048e5)return hydrate(c.w);
   let j;try{const params=new URLSearchParams({south:south.toFixed(5),west:west.toFixed(5),north:north.toFixed(5),east:east.toFixed(5)});j=await jf(`/api/osm?${params.toString()}`,{method:'GET',headers:{accept:'application/json'}},4200)}catch(proxyError){errs.push('RideRouter OSM proxy: '+((proxyError&&proxyError.message)||'unavailable'));j=await hedge(q,errs)}
-    const w=j.elements.filter(x=>x.geometry&&x.geometry.length>1).map(x=>{const t={};TKEEP.forEach(k=>{if(x.tags&&x.tags[k]!=null)t[k]=x.tags[k]});return{t,g:x.geometry.map(p=>[+p.lat.toFixed(5),+p.lon.toFixed(5)])}});
-    idbSet('v3_'+key,{t:Date.now(),w});return hydrate(w)})();
+    const isNode=x=>x.type==='node';const sig=[];const cros=[];(j.elements||[]).filter(isNode).forEach(x=>{const la=+x.lat,ln=+x.lon,ht=(x.tags||{}).highway;if(ht==='traffic_signals')sig.push([la,ln]);else if(ht==='crossing')cros.push([la,ln])});const near=(la,ln,pad2)=>{for(const[a,b]of sig)if(Math.abs(a-la)<=pad2&&Math.abs(b-ln)<=pad2)return 'sig';for(const[a,b]of cros)if(Math.abs(a-la)<=pad2&&Math.abs(b-ln)<=pad2)return 'cro';return 0};const w=j.elements.filter(x=>x.geometry&&x.geometry.length>1).map(x=>{const t={};TKEEP.forEach(k=>{if(x.tags&&x.tags[k]!=null)t[k]=x.tags[k]});let ns=0,nc=0;x.geometry.forEach(p=>{const v=near(+p.lat,+p.lon,.0006);if(v==='sig')ns++;else if(v==='cro')nc++});if(ns)t._signals=ns;if(nc)t._crossings=nc;return{t,g:x.geometry.map(p=>[+p.lat.toFixed(5),+p.lon.toFixed(5)])}});
+    idbSet('v4_'+key,{t:Date.now(),w});return hydrate(w)})();
   TILES.set(key,pr);pr.catch(()=>TILES.delete(key));return pr}
 /* Start loading road tiles for the first routes while the alternatives are still being planned */
 function corridor(rts,neighbors=true){const ks=new Map();rts.forEach(r=>sample(r,240).forEach(([la,ln])=>{const a=Math.floor(la/TILE),b=Math.floor(ln/TILE),fa=la/TILE-a,fb=ln/TILE-b,da=fa<.32?-1:fa>.68?1:0,db=fb<.32?-1:fb>.68?1:0,offsets=neighbors?[[0,0],[da,0],[0,db],[da,db]]:[[0,0]];offsets.forEach(([i,j])=>ks.set((a+i)+'_'+(b+j),[a+i,b+j]))}));return[...ks.values()]}
@@ -1464,7 +1470,7 @@ async function safeRoute(A,B,rts){
   const run=k=>{const dist=new Float64Array(P.length).fill(Infinity),prev=new Int32Array(P.length).fill(-1),H=[];
     const push=x=>{H.push(x);let i=H.length-1;while(i){const p=(i-1)>>1;if(H[p][0]<=H[i][0])break;[H[p],H[i]]=[H[i],H[p]];i=p}},
       pop=()=>{const r=H[0],l=H.pop();if(H.length){H[0]=l;let i=0;for(;;){let c=2*i+1;if(c>=H.length)break;if(c+1<H.length&&H[c+1][0]<H[c][0])c++;if(H[i][0]<=H[c][0])break;[H[i],H[c]]=[H[c],H[i]];i=c}}return r};
-    dist[s]=0;push([0,s]);while(H.length){const[d,u]=pop();if(d>dist[u])continue;if(u===t)break;for(const[v,w,r,f,cr]of adj[u){const nd=d+w*(1+k*r+cr*2.5)*f;if(nd<dist[v]){dist[v]=nd;prev[v]=u;push([nd,v])}}}
+    dist[s]=0;push([0,s]);while(H.length){const[d,u]=pop();if(d>dist[u])continue;if(u===t)break;for(const[v,w,r,f,cr]of adj[u]){const nd=d+w*(1+k*r+cr*2.5)*f;if(nd<dist[v]){dist[v]=nd;prev[v]=u;push([nd,v])}}}
     if(prev[t]<0&&s!==t)return Promise.resolve(null);
     const path=[];for(let u=t;u>=0;u=prev[u])path.push(P[u]);path.reverse();
     const vias=[];let acc=0;for(let i=1;i<path.length-1;i++){acc+=hav(path[i-1],path[i]);if(acc>=450&&vias.length<80){vias.push(path[i]);acc=0}}
@@ -1590,6 +1596,7 @@ function safeBadges(r){if(!r.real)return safeBadge('alert','Demo geometry: no re
   +(r.unmatched>25?safeBadge('alert',`${r.unmatched}% of sampled route segments could not be matched to OSM road ways`):'')}
 
 /* ---- live city layer: sponsored shops, city alerts, rider reports on the map ---- */
+<<<<<<< HEAD
 const SHOP_FALLBACK_IMG='https://images.unsplash.com/photo-1571068316344-75bc76f77890?w=400&h=300&fit=crop';
 const SHOP_PINS=[PICKUP_SHOP,
  {id:'aran_bicicletta',n:'Aran Bicicletta Cycle House & Cafe',th:'Aran Bicicletta Cycle House & Cafe',lat:13.783793,lng:100.543494,address:'18 Soi Ari 4/128-10, Phahonyothin Soi Aree 2',xy:proj(13.783793,100.543494),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1571068316344-75bc76f77890?w=400&h=300&fit=crop'},
@@ -1615,6 +1622,21 @@ const SHOP_PINS=[PICKUP_SHOP,
   {id:'pedal_bangkok',n:'Pedal Bangkok Cycle Cafe',th:'Pedal Bangkok',lat:13.7455,lng:100.5320,address:'Pathum Wan, Bangkok',xy:proj(13.7455,100.5320),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1485965120184-e220f721d03e?w=400&h=300&fit=crop'},
   {id:'bicycle_express',n:'Bicycle Express Bangkok',th:'Bicycle Express',lat:13.7920,lng:100.5470,address:'Ratchadaphisek, Din Daeng, Bangkok',xy:proj(13.7920,100.5470),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1532298229144-0ec0c57515c7?w=400&h=300&fit=crop'},
   {id:'siam_cycle',n:'Siam Cycle Cafe',th:'Siam Cycle',lat:13.7270,lng:100.5350,address:'Bang Rak, Bangkok',xy:proj(13.7270,100.5350),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=400&h=300&fit=crop'}];
+=======
+/* Only real Bangkok bike shops and cafes that are open as of 2026. No stock photos:
+   a pin shows a photo only when a verified real one exists, otherwise the modal
+   literally says No image. Live OpenStreetMap listings are added on top by loadOsmBikePins. */
+const SHOP_PINS=[PICKUP_SHOP,
+ {id:'moon_rider_cafe',n:'Moon Rider Cafe (BKOOL Bicycle)',th:'Moon Rider Cafe',lat:13.749717,lng:100.531333,address:'121/78 Phayathai Road, Ratchathewi, Bangkok',xy:proj(13.749717,100.531333),t:'shop',verified:true},
+ {id:'bico_cafe',n:'Bico Cafe',th:'Bico Cafe',lat:13.7159,lng:100.5686,address:'61/52 Sukhumvit Soi 26, Khlong Tan, Bangkok',xy:proj(13.7159,100.5686),t:'shop',verified:true},
+ {id:'aran_bicicletta',n:'Aran Bicicletta Cycle House & Cafe',th:'Aran Bicicletta Cycle House & Cafe',lat:13.783793,lng:100.543494,address:'Phahonyothin Soi Aree 2, Bangkok',xy:proj(13.783793,100.543494),t:'shop',verified:true},
+ {id:'granny_bike_cafe',n:'Granny Bike & Cafe',th:'Granny Bike & Cafe',lat:13.74974,lng:100.498207,address:'Phra Nakhon, near Khao San Road, Bangkok',xy:proj(13.74974,100.498207),t:'shop',verified:true},
+ {id:'touring_boy_bike_cafe',n:'Touring Boy Bike Cafe',th:'Touring Boy Bike Cafe',lat:13.76074,lng:100.51194,address:'Dusit, Bangkok',xy:proj(13.76074,100.51194),t:'shop',verified:true},
+ {id:'rebuild_bike_cafe',n:'Rebuild Bike & Cafe',th:'Rebuild Bike & Cafe',lat:13.7884069,lng:100.428199,address:'Western Bangkok, Thailand',xy:proj(13.7884069,100.428199),t:'shop',verified:true},
+ {id:'candbike_bangkok',n:'Candbike Bangkok Tours',th:'Candbike Bangkok Tours',lat:13.7205,lng:100.5103,address:'429 Krung Thon Buri Road, Bang Yi Ruea, Thonburi, Bangkok',xy:proj(13.7205,100.5103),t:'shop',verified:true},
+ {id:'sealee_fixed',n:'Sealee Fixed',th:'Sealee Fixed',lat:13.802,lng:100.57,address:'Lat Phrao, Bangkok',xy:proj(13.802,100.57),t:'shop',verified:true},
+ {id:'wheels_bike_bistro',n:'The Wheels Bike & Bistro',th:'The Wheels Bike & Bistro',lat:13.6648,lng:100.642,address:'228 Srinakarin Road, Bangkok',xy:proj(13.6648,100.642),t:'shop',verified:true}];
+>>>>>>> 6ad7f41ce85c27b88ee3c874eb38914926af1b89
 async function loadOsmBikePins(){const q='[out:json][timeout:15];(nwr["shop"="bicycle"](13.45,100.30,14.00,100.98);nwr["amenity"="bicycle_rental"](13.45,100.30,14.00,100.98);nwr["amenity"="cafe"]["name"~"bike|bicycle|velo|cycle",i](13.45,100.30,14.00,100.98);nwr["name"~"bike|bicycle|velo|cycle",i](13.45,100.30,14.00,100.98););out center tags;';try{const j=await hedge(q,[]),seen=new Set(SHOP_PINS.map(s=>s.n.toLowerCase()+'|'+s.lat.toFixed(3)+'|'+s.lng.toFixed(3)));(j.elements||[]).forEach(e=>{const t=e.tags||{},lat=Number(e.lat??e.center?.lat),lng=Number(e.lon??e.center?.lon),n=t.name||t['name:en'];if(!n||!Number.isFinite(lat)||!Number.isFinite(lng)||!/bike|bicycle|velo|cycle/i.test(n)&&t.shop!=='bicycle'&&t.amenity!=='bicycle_rental')return;const key=n.toLowerCase()+'|'+lat.toFixed(3)+'|'+lng.toFixed(3);if(seen.has(key))return;seen.add(key);const address=[t['addr:housenumber'],t['addr:street'],t['addr:district']||t['addr:suburb']].filter(Boolean).join(' ');SHOP_PINS.push({id:'osm_shop_'+hash(key),n,th:n,lat,lng,address:address||'Bangkok · OpenStreetMap listing',xy:proj(lat,lng),t:'shop',verified:false})});drawRoutes()}catch(e){}}
 const SBFN='https://mishbgyzhswkiccvwnpi.supabase.co/functions/v1',SBKEY='sb_publishable_jVpZFihicDaNDx1CPEQabA_ryiCqOq9';
 const ALERT_STYLE={accident:['#fb7185','!'],fire:['#f97316','F'],flood:['#38bdf8','W'],roadwork:['#fbbf24','R'],police:['#60a5fa','P'],traffic:['#fbbf24','T'],hazard:['#fb7185','!'],other:['#a78bfa','i']};
@@ -1643,11 +1665,15 @@ function pinHit(e){const r=viewRect(),wx=(e.clientX-r.left-cam.tx)/cam.k,wy=(e.c
   cityAlerts.forEach(a=>{if(!Number.isFinite(a.latitude))return;const[x,y]=proj(a.latitude,a.longitude),d=Math.hypot(x-wx,y-wy);if(d<bd){bd=d;best={type:'alert',a}}});
   if(!best)SHOP_PINS.forEach(s=>{const d=Math.hypot(s.xy[0]-wx,s.xy[1]-wy);if(d<bd){bd=d;best={type:'shop',s}}});
   if(!best)return false;
+<<<<<<< HEAD
   if(best.type==='shop'){const s=best.s;
       const gmaps='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent((s.n||'bike shop')+' '+((s.address||'Bangkok'))+' Bangkok');
       const photo=s.img?`<img src="${esc(s.img)}" alt="Front view of ${esc(s.n)}" class="h-full w-full object-cover" loading="lazy" onerror="this.style.display='none';const f=this.parentNode.querySelector('[data-ph]');if(f)f.style.display='flex'">`:'';
       const ph=`<div data-ph class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-slate-500" style="${s.img?'display:none':''}">${ic('shop','h-6 w-6')}<span class="text-[11px] text-slate-400">no image</span></div>`;
       openModal(`<div class="p-5"><div class="eyebrow">${s.verified?'Verified bike shop or café':'OpenStreetMap bike listing'}</div><h3 class="font-display mt-1 text-[24px] font-bold leading-tight">${esc(s.n)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${esc(s.address)}</p><div class="mt-4 relative rounded-xl border border-slate-800 overflow-hidden aspect-[4/3] bg-slate-800/60">${ph}${photo}</div><a class="btn-ghost mt-3 flex w-full" href="${esc(gmaps)}" target="_blank" rel="noopener">${ic('pin','h-4 w-4')}Real front-view photos on Google Maps</a><div class="mt-3 grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Close</button><button class="btn-neon" data-act="shopGo" data-id="${s.id}">Route here</button></div></div>`)}
+=======
+  if(best.type==='shop'){const s=best.s;openModal(`<div class="p-5"><div class="eyebrow">${s.verified?'Verified bike shop or café':'OpenStreetMap bike listing'}</div><h3 class="font-display mt-1 text-[24px] font-bold leading-tight">${esc(s.n)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${esc(s.address)}</p><div class="mt-4 relative rounded-xl border border-slate-800 overflow-hidden aspect-[4/3] bg-slate-800/60">${s.img?`<img src="${esc(s.img)}" alt="${esc(s.n)}" class="absolute inset-0 h-full w-full object-cover" onerror="this.remove()" loading="lazy"/><span class="absolute inset-0 grid place-items-center text-[13px] font-bold text-slate-400" style="z-index:-1">No image</span>`:`<span class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-slate-400">${ic('shop','h-6 w-6')}<span class="text-[13px] font-bold">No image</span></span>`}</div><div class="mt-4 grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Close</button><button class="btn-neon" data-act="shopGo" data-id="${s.id}">Route here</button></div></div>`)}
+>>>>>>> 6ad7f41ce85c27b88ee3c874eb38914926af1b89
   else{const a=best.a;openModal(`<div class="p-5"><div class="eyebrow">Live city alert · ${esc(a.alert_type)}</div><h3 class="font-display mt-1 text-[22px] font-bold leading-tight">${esc(a.title)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${esc(a.place_text||'Location pinned on the map')}${a.note?' — '+esc(a.note):''}</p>${a.source_url?`<a class="btn-ghost mt-4 flex w-full" href="${esc(a.source_url)}" target="_blank" rel="noopener">Read the latest news</a>`:''}<button class="btn-ghost mt-2 w-full" data-act="closeModal">Close</button></div>`)}
   return true}
 /* ---- start dialog + live mode ---- */

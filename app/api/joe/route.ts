@@ -78,7 +78,8 @@ export async function POST(request: Request) {
     cacheSet(cacheKey, answer)
 
     return NextResponse.json({ answer })
-  } catch {
+  } catch (error) {
+    console.error("[joe] request failed:", error)
     return NextResponse.json({ error: "Joe is temporarily unavailable." }, { status: 503 })
   }
 }
