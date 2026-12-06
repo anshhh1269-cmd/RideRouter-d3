@@ -10,6 +10,12 @@ body.phone header,body.phone #nav,body.phone #planner,body.phone #cards-wrap,bod
   body.phone #phoneTools{z-index:75!important;left:12px!important;right:12px!important;top:auto!important;bottom:calc(12px + env(safe-area-inset-bottom,0px));display:flex!important;gap:8px!important;padding:8px;border:1px solid rgba(148,163,184,.22);border-radius:20px;background:rgba(5,12,21,.88);backdrop-filter:blur(16px);box-shadow:0 14px 34px rgba(0,0,0,.4)}
   body.phone #phoneTools button{flex:1;min-height:48px;margin:0!important;border-radius:14px!important;font-size:13px!important}
   body.phone #hud>div:last-child{bottom:84px!important}
+  body.phone.riding #phoneTools,body.phone.riding #dimOv,body.phone.riding #mapCtl,body.phone.riding #weatherPop,body.phone.riding #reportPop{display:none!important}
+  body.phone.riding #hud>div:last-child{bottom:12px!important}
+#joePopup{will-change:opacity,transform}
+body.riding #joePopup{display:none!important}
+body.phone.joe-open #bot{display:flex!important}
+body.phone.joe-open #botScrim{display:block!important;opacity:1!important;pointer-events:auto!important}
 #qrBox svg{width:100%;height:100%}
 </style></head><body>
 <title>RideRouter</title>
@@ -317,6 +323,23 @@ button{cursor:pointer;font:inherit;color:inherit}
 <!-- Joe drawer -->
 <div id="botScrim" class="pointer-events-none fixed inset-0 z-[70] bg-black/60 opacity-0 backdrop-blur-sm transition-opacity duration-300"></div>
 <div id="phoneStart" hidden class="fixed inset-0 z-[80] grid place-items-center bg-slate-950/85 p-6 text-center"><div class="gl-card glass static w-full max-w-sm p-6" style="--c:#3dff8f"><div class="eyebrow">RideRouter live map</div><h3 id="phoneTitle" class="font-display mt-1 text-[26px] font-bold leading-tight">Your route</h3><p id="phoneMsg" class="mt-2 text-[13px] leading-snug text-slate-300"></p><button id="phoneBtn" hidden class="btn-neon mt-4 w-full" data-act="phoneGo">Start riding</button></div></div>
+<!-- Joe welcome popup -->
+<div id="joePopup" class="fixed bottom-6 right-6 z-[72] pointer-events-none" style="opacity:0;transform:translateY(16px);transition:opacity .4s,transform .4s">
+  <div class="glass rounded-2xl border border-emerald-400/50 bg-emerald-400/10 p-3.5 text-sm max-w-[19rem] shadow-2xl" style="box-shadow:0 18px 40px -18px rgba(0,0,0,.6)">
+    <div class="flex items-start gap-2">
+      <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-emerald-400/20 text-emerald-300" id="joePopIcon"></span>
+      <div class="min-w-0">
+        <div class="font-display text-[15px] font-bold leading-tight text-emerald-200">Sawasdee! I'm Joe</div>
+        <div class="mt-0.5 text-[12px] leading-snug text-slate-300">Ask me anything about riding in Bangkok.</div>
+      </div>
+      <button id="joeDismiss" class="icon-btn !h-7 !w-7 shrink-0" aria-label="Dismiss Joe">×</button>
+    </div>
+    <form id="joePopForm" class="mt-2.5 flex items-center gap-1.5">
+      <input id="joePopInput" class="field !py-1.5 !text-[12.5px]" type="text" autocomplete="off" placeholder="Ask Joe a question…" aria-label="Ask Joe">
+      <button class="icon-btn shrink-0 !h-8 !w-8" style="background:var(--neon);color:#03150b;border-color:var(--neon)" aria-label="Send" id="joePopSend"></button>
+    </form>
+  </div>
+</div>
 <div id="phoneTools" hidden class="fixed left-3 top-[8.75rem] z-[85] flex gap-2"><button data-act="ask" class="btn-neon !px-4 !py-2.5">Ask Joe</button><button data-act="eyes" class="btn-ghost !px-4 !py-2.5">Eyes-free</button></div>
 <div id="dimOv" hidden data-act="status" class="fixed inset-0 z-[95] flex flex-col items-center justify-center bg-black text-center"><div class="text-[15px] font-semibold text-slate-600">Eyes-free mode</div><div class="mt-1 px-8 text-[12px] leading-snug text-slate-700">Turns and voice keep going. Tap anywhere and Joe reads your ETA, next turn and weather.</div><button data-act="eyes" class="mt-10 rounded-full border border-slate-800 px-4 py-2 text-[12px] text-slate-600">Show map</button></div>
 <aside id="bot" class="glass fixed bottom-0 right-0 top-0 z-[71] flex w-full translate-x-full flex-col border-l border-slate-800 transition-transform duration-500 sm:w-[420px]" style="transition-timing-function:cubic-bezier(.2,.8,.2,1);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-right:env(safe-area-inset-right,0px)" aria-hidden="true">
@@ -1277,11 +1300,35 @@ async function botSend(q){
 }
 function botOpen(){
   bot.open=true;$('#bot').classList.remove('translate-x-full');$('#bot').setAttribute('aria-hidden','false');$('#botScrim').classList.remove('pointer-events-none','opacity-0');
+  document.body.classList.add('joe-open');hideJoePopup();
   if(!$('#botMsgs').children.length){botAdd('bot',"Sawasdee! I’m Joe, your Bangkok cycling copilot. Ask me anything about routes, flooding, weather, traffic, road rules, bike safety, telemetry, or this app. I’ll use your current ride context and tell you when live data is unavailable. What do you need?")}
   setTimeout(()=>$('#botInput').focus({preventScroll:true}),350);
   $('#botStatus').textContent='AI cycling copilot · Bangkok';$('#botDot').style.background='#34d399';
 }
-function botClose(){bot.open=false;$('#bot').classList.add('translate-x-full');$('#bot').setAttribute('aria-hidden','true');$('#botScrim').classList.add('pointer-events-none','opacity-0')}
+function botClose(){bot.open=false;$('#bot').classList.add('translate-x-full');$('#bot').setAttribute('aria-hidden','true');$('#botScrim').classList.add('pointer-events-none','opacity-0');document.body.classList.remove('joe-open')}
+
+/* ---- Joe welcome popup (corner bubble) ---- */
+let joePopupDismissed=store.get('joePopupDismissed',false);
+function showJoePopup(){
+  if(joePopupDismissed||bot.open||ride)return;const p=$('#joePopup');if(!p)return;
+  p.style.opacity='1';p.style.transform='translateY(0)';p.style.pointerEvents='auto';
+}
+function hideJoePopup(){const p=$('#joePopup');if(p){p.style.opacity='0';p.style.transform='translateY(16px)';p.style.pointerEvents='none'}}
+function dismissJoePopup(){joePopupDismissed=true;store.set('joePopupDismissed',true);hideJoePopup()}
+function joePopupAsk(q){
+  q=(q||'').trim();hideJoePopup();botOpen();
+  if(q){$('#botInput').value=q;botSend(q)}
+  else setTimeout(()=>$('#botInput').focus({preventScroll:true}),350);
+}
+document.addEventListener('click',e=>{
+  const T=e.target;
+  if(T.closest('#joeDismiss')){dismissJoePopup();return}
+  if(T.closest('#joePopSend')){const q=$('#joePopInput').value;joePopupAsk(q);return}
+  if(T.closest('#joeBubble')||T.closest('#joePopup')&&!T.closest('#joeDismiss')){joePopupAsk($('#joePopInput').value);return}
+});
+document.addEventListener('submit',e=>{
+  if(e.target.id==='joePopForm'){e.preventDefault();const q=$('#joePopInput').value;joePopupAsk(q)}
+});
 
 function renderInfo(){
   const sig=[['bike','Bike access & facilities','1/4','Cycling access restrictions are honored. Separated cycleways and mapped lanes reduce exposure; bicycle access without a mapped facility is not treated as a protected lane.','OSM bicycle, access and cycleway tags'],['gauge','Posted speed','1/4','Uses maxspeed where tagged. If missing, road-class estimates are marked with ~ and shown separately from posted limits.','OSM maxspeed and highway tags'],['layers','Surface & smoothness','1/4','Mapped surface, smoothness and tracktype tags add a ride-quality penalty. Missing tags are reported as unknown, not assumed smooth.','OSM surface, smoothness and tracktype tags'],['traffic','Road exposure','1/4','Road class and tagged lane count are a rough exposure proxy only. There is no live traffic feed, vehicle count or crash-history data in this score.','OSM highway and lanes tags'],['activity','Ride telemetry','Live','Bumps above 4.0 m/s² on Live rides are logged on this device with a GPS position.','Phone motion sensors']];
@@ -1596,38 +1643,11 @@ function safeBadges(r){if(!r.real)return safeBadge('alert','Demo geometry: no re
   +(r.unmatched>25?safeBadge('alert',`${r.unmatched}% of sampled route segments could not be matched to OSM road ways`):'')}
 
 /* ---- live city layer: sponsored shops, city alerts, rider reports on the map ---- */
-<<<<<<< HEAD
-const SHOP_FALLBACK_IMG='https://images.unsplash.com/photo-1571068316344-75bc76f77890?w=400&h=300&fit=crop';
+/* Real Bangkok bike shops and cafés. Storefront photos are resolved server-side by
+   /api/shop-photo (Google Places when GOOGLE_PLACES_API_KEY is set, otherwise
+   OpenStreetMap image tags). No stock photos are ever shown. Live OSM listings are
+   added on top by loadOsmBikePins. Moon Rider Cafe was removed (closed). */
 const SHOP_PINS=[PICKUP_SHOP,
- {id:'aran_bicicletta',n:'Aran Bicicletta Cycle House & Cafe',th:'Aran Bicicletta Cycle House & Cafe',lat:13.783793,lng:100.543494,address:'18 Soi Ari 4/128-10, Phahonyothin Soi Aree 2',xy:proj(13.783793,100.543494),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1571068316344-75bc76f77890?w=400&h=300&fit=crop'},
- {id:'sora_city',n:'SORA City Bike & Coffee',th:'SORA City Bike & Coffee',lat:13.724846,lng:100.569846,address:'Sukhumvit 26, Bangkok',xy:proj(13.724846,100.569846),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=400&h=300&fit=crop'},
- {id:'bike_zone_a_square',n:'Bike Zone A Square',th:'Bike Zone A Square',lat:13.719456,lng:100.567769,address:'A Square Sukhumvit 26, Bangkok',xy:proj(13.719456,100.567769),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1576435728678-68d0fbf94e91?w=400&h=300&fit=crop'},
- {id:'bangkok_bikes_chill_out',n:'Bangkok Bikes Chill Out Touring',th:'Bangkok Bikes Chill Out Touring',lat:13.8005,lng:100.5493,address:'Kamphaeng Phet 2 Road, Bangkok',xy:proj(13.8005,100.5493),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1485965120184-e220f721d03e?w=400&h=300&fit=crop'},
- {id:'bang_bua_bike',n:'Bang Bua Bike',th:'Bang Bua Bike',lat:13.857637,lng:100.585327,address:'Phahon Yothin 49/1, Bangkok',xy:proj(13.857637,100.585327),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1532298229144-0ec0c57515c7?w=400&h=300&fit=crop'},
- {id:'bb_bike_vibhavadi',n:'BB-Bike Vibhavadi Rangsit',th:'BB-Bike Vibhavadi Rangsit',lat:13.863336,lng:100.57433,address:'Vibhavadi Rangsit 60, Bangkok',xy:proj(13.863336,100.57433),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1571068316344-75bc76f77890?w=400&h=300&fit=crop'},
- {id:'bike_center_rama2',n:'Bike Center Bangkok Rama 2',th:'Bike Center Bangkok Rama 2',lat:13.669465,lng:100.450342,address:'Rama 2 Road, Bangkok',xy:proj(13.669465,100.450342),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=400&h=300&fit=crop'},
- {id:'moon_rider_cafe',n:'Moon Rider Cafe',th:'Moon Rider Cafe',lat:13.7497,lng:100.5313,address:'Ratchathewi, Bangkok',xy:proj(13.7497,100.5313),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1576435728678-68d0fbf94e91?w=400&h=300&fit=crop'},
- {id:'ranees_velo',n:"Ranee's Velo Restaurant & Bike Cafe",th:"Ranee's Velo",lat:13.7588,lng:100.4957,address:'Banglamphu, near Khao San Road, Bangkok',xy:proj(13.7588,100.4957),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1485965120184-e220f721d03e?w=400&h=300&fit=crop'},
-  {id:'veloway_bkk',n:'Veloway Bangkok',th:'Veloway Bangkok',lat:13.7248,lng:100.5785,address:'Thong Lo Soi 1, Watthana, Bangkok',xy:proj(13.7248,100.5785),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=400&h=300&fit=crop'},
-  {id:'siam_bike_tours',n:'Siam Bike Tours',th:'Siam Bike Tours',lat:13.7150,lng:100.5300,address:'Charoen Krung, Bang Rak, Bangkok',xy:proj(13.7150,100.5300),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1576435728678-68d0fbf94e91?w=400&h=300&fit=crop'},
-  {id:'probike_bkk',n:'Probike Bangkok',th:'Probike Bangkok',lat:13.8050,lng:100.5600,address:'Phahon Yothin, Lat Phrao, Bangkok',xy:proj(13.8050,100.5600),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1485965120184-e220f721d03e?w=400&h=300&fit=crop'},
-  {id:'ride_bkk',n:'Ride Bangkok Bike Cafe',th:'Ride Bangkok',lat:13.7300,lng:100.5200,address:'Sathorn, Bangkok',xy:proj(13.7300,100.5200),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1532298229144-0ec0c57515c7?w=400&h=300&fit=crop'},
-  {id:'bike_ari',n:'The Bike Shop Ari',th:'The Bike Shop',lat:13.7797,lng:100.5446,address:'Ari, Phaya Thai, Bangkok',xy:proj(13.7797,100.5446),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1571068316344-75bc76f77890?w=400&h=300&fit=crop'},
-  {id:'velo_thai2',n:'Velo Thailand',th:'Velo Thailand',lat:13.7350,lng:100.5650,address:'Rama 3, Khlong Toei, Bangkok',xy:proj(13.7350,100.5650),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1576435728678-68d0fbf94e91?w=400&h=300&fit=crop'},
-  {id:'bike_tours_riverside',n:'Bangkok Bike Tours',th:'Bangkok Bike Tours',lat:13.7450,lng:100.5100,address:'Riverside, Phra Nakhon, Bangkok',xy:proj(13.7450,100.5100),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1485965120184-e220f721d03e?w=400&h=300&fit=crop'},
-  {id:'cycle_house',n:'Cycle House Bangkok',th:'Cycle House Bangkok',lat:13.7100,lng:100.5800,address:'Ekkamai, Watthana, Bangkok',xy:proj(13.7100,100.5800),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1532298229144-0ec0c57515c7?w=400&h=300&fit=crop'},
-  {id:'spoke_wheel',n:'Spoke & Wheel Bike Cafe',th:'Spoke & Wheel Cafe',lat:13.7600,lng:100.5000,address:'Dusit, Bangkok',xy:proj(13.7600,100.5000),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1571068316344-75bc76f77890?w=400&h=300&fit=crop'},
-  {id:'velo_dome',n:'Velo Dome Bike Cafe',th:'Velo Dome',lat:13.7710,lng:100.5530,address:'Chatuchak, Bangkok',xy:proj(13.7710,100.5530),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=400&h=300&fit=crop'},
-  {id:'bike_station_thonglor',n:'The Bike Station Thonglor',th:'The Bike Station',lat:13.7355,lng:100.5830,address:'Thong Lo, Watthana, Bangkok',xy:proj(13.7355,100.5830),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1576435728678-68d0fbf94e91?w=400&h=300&fit=crop'},
-  {id:'pedal_bangkok',n:'Pedal Bangkok Cycle Cafe',th:'Pedal Bangkok',lat:13.7455,lng:100.5320,address:'Pathum Wan, Bangkok',xy:proj(13.7455,100.5320),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1485965120184-e220f721d03e?w=400&h=300&fit=crop'},
-  {id:'bicycle_express',n:'Bicycle Express Bangkok',th:'Bicycle Express',lat:13.7920,lng:100.5470,address:'Ratchadaphisek, Din Daeng, Bangkok',xy:proj(13.7920,100.5470),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1532298229144-0ec0c57515c7?w=400&h=300&fit=crop'},
-  {id:'siam_cycle',n:'Siam Cycle Cafe',th:'Siam Cycle',lat:13.7270,lng:100.5350,address:'Bang Rak, Bangkok',xy:proj(13.7270,100.5350),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=400&h=300&fit=crop'}];
-=======
-/* Only real Bangkok bike shops and cafes that are open as of 2026. No stock photos:
-   a pin shows a photo only when a verified real one exists, otherwise the modal
-   literally says No image. Live OpenStreetMap listings are added on top by loadOsmBikePins. */
-const SHOP_PINS=[PICKUP_SHOP,
- {id:'moon_rider_cafe',n:'Moon Rider Cafe (BKOOL Bicycle)',th:'Moon Rider Cafe',lat:13.749717,lng:100.531333,address:'121/78 Phayathai Road, Ratchathewi, Bangkok',xy:proj(13.749717,100.531333),t:'shop',verified:true},
  {id:'bico_cafe',n:'Bico Cafe',th:'Bico Cafe',lat:13.7159,lng:100.5686,address:'61/52 Sukhumvit Soi 26, Khlong Tan, Bangkok',xy:proj(13.7159,100.5686),t:'shop',verified:true},
  {id:'aran_bicicletta',n:'Aran Bicicletta Cycle House & Cafe',th:'Aran Bicicletta Cycle House & Cafe',lat:13.783793,lng:100.543494,address:'Phahonyothin Soi Aree 2, Bangkok',xy:proj(13.783793,100.543494),t:'shop',verified:true},
  {id:'granny_bike_cafe',n:'Granny Bike & Cafe',th:'Granny Bike & Cafe',lat:13.74974,lng:100.498207,address:'Phra Nakhon, near Khao San Road, Bangkok',xy:proj(13.74974,100.498207),t:'shop',verified:true},
@@ -1636,7 +1656,6 @@ const SHOP_PINS=[PICKUP_SHOP,
  {id:'candbike_bangkok',n:'Candbike Bangkok Tours',th:'Candbike Bangkok Tours',lat:13.7205,lng:100.5103,address:'429 Krung Thon Buri Road, Bang Yi Ruea, Thonburi, Bangkok',xy:proj(13.7205,100.5103),t:'shop',verified:true},
  {id:'sealee_fixed',n:'Sealee Fixed',th:'Sealee Fixed',lat:13.802,lng:100.57,address:'Lat Phrao, Bangkok',xy:proj(13.802,100.57),t:'shop',verified:true},
  {id:'wheels_bike_bistro',n:'The Wheels Bike & Bistro',th:'The Wheels Bike & Bistro',lat:13.6648,lng:100.642,address:'228 Srinakarin Road, Bangkok',xy:proj(13.6648,100.642),t:'shop',verified:true}];
->>>>>>> 6ad7f41ce85c27b88ee3c874eb38914926af1b89
 async function loadOsmBikePins(){const q='[out:json][timeout:15];(nwr["shop"="bicycle"](13.45,100.30,14.00,100.98);nwr["amenity"="bicycle_rental"](13.45,100.30,14.00,100.98);nwr["amenity"="cafe"]["name"~"bike|bicycle|velo|cycle",i](13.45,100.30,14.00,100.98);nwr["name"~"bike|bicycle|velo|cycle",i](13.45,100.30,14.00,100.98););out center tags;';try{const j=await hedge(q,[]),seen=new Set(SHOP_PINS.map(s=>s.n.toLowerCase()+'|'+s.lat.toFixed(3)+'|'+s.lng.toFixed(3)));(j.elements||[]).forEach(e=>{const t=e.tags||{},lat=Number(e.lat??e.center?.lat),lng=Number(e.lon??e.center?.lon),n=t.name||t['name:en'];if(!n||!Number.isFinite(lat)||!Number.isFinite(lng)||!/bike|bicycle|velo|cycle/i.test(n)&&t.shop!=='bicycle'&&t.amenity!=='bicycle_rental')return;const key=n.toLowerCase()+'|'+lat.toFixed(3)+'|'+lng.toFixed(3);if(seen.has(key))return;seen.add(key);const address=[t['addr:housenumber'],t['addr:street'],t['addr:district']||t['addr:suburb']].filter(Boolean).join(' ');SHOP_PINS.push({id:'osm_shop_'+hash(key),n,th:n,lat,lng,address:address||'Bangkok · OpenStreetMap listing',xy:proj(lat,lng),t:'shop',verified:false})});drawRoutes()}catch(e){}}
 const SBFN='https://mishbgyzhswkiccvwnpi.supabase.co/functions/v1',SBKEY='sb_publishable_jVpZFihicDaNDx1CPEQabA_ryiCqOq9';
 const ALERT_STYLE={accident:['#fb7185','!'],fire:['#f97316','F'],flood:['#38bdf8','W'],roadwork:['#fbbf24','R'],police:['#60a5fa','P'],traffic:['#fbbf24','T'],hazard:['#fb7185','!'],other:['#a78bfa','i']};
@@ -1665,17 +1684,29 @@ function pinHit(e){const r=viewRect(),wx=(e.clientX-r.left-cam.tx)/cam.k,wy=(e.c
   cityAlerts.forEach(a=>{if(!Number.isFinite(a.latitude))return;const[x,y]=proj(a.latitude,a.longitude),d=Math.hypot(x-wx,y-wy);if(d<bd){bd=d;best={type:'alert',a}}});
   if(!best)SHOP_PINS.forEach(s=>{const d=Math.hypot(s.xy[0]-wx,s.xy[1]-wy);if(d<bd){bd=d;best={type:'shop',s}}});
   if(!best)return false;
-<<<<<<< HEAD
   if(best.type==='shop'){const s=best.s;
       const gmaps='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent((s.n||'bike shop')+' '+((s.address||'Bangkok'))+' Bangkok');
-      const photo=s.img?`<img src="${esc(s.img)}" alt="Front view of ${esc(s.n)}" class="h-full w-full object-cover" loading="lazy" onerror="this.style.display='none';const f=this.parentNode.querySelector('[data-ph]');if(f)f.style.display='flex'">`:'';
-      const ph=`<div data-ph class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-slate-500" style="${s.img?'display:none':''}">${ic('shop','h-6 w-6')}<span class="text-[11px] text-slate-400">no image</span></div>`;
-      openModal(`<div class="p-5"><div class="eyebrow">${s.verified?'Verified bike shop or café':'OpenStreetMap bike listing'}</div><h3 class="font-display mt-1 text-[24px] font-bold leading-tight">${esc(s.n)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${esc(s.address)}</p><div class="mt-4 relative rounded-xl border border-slate-800 overflow-hidden aspect-[4/3] bg-slate-800/60">${ph}${photo}</div><a class="btn-ghost mt-3 flex w-full" href="${esc(gmaps)}" target="_blank" rel="noopener">${ic('pin','h-4 w-4')}Real front-view photos on Google Maps</a><div class="mt-3 grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Close</button><button class="btn-neon" data-act="shopGo" data-id="${s.id}">Route here</button></div></div>`)}
-=======
-  if(best.type==='shop'){const s=best.s;openModal(`<div class="p-5"><div class="eyebrow">${s.verified?'Verified bike shop or café':'OpenStreetMap bike listing'}</div><h3 class="font-display mt-1 text-[24px] font-bold leading-tight">${esc(s.n)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${esc(s.address)}</p><div class="mt-4 relative rounded-xl border border-slate-800 overflow-hidden aspect-[4/3] bg-slate-800/60">${s.img?`<img src="${esc(s.img)}" alt="${esc(s.n)}" class="absolute inset-0 h-full w-full object-cover" onerror="this.remove()" loading="lazy"/><span class="absolute inset-0 grid place-items-center text-[13px] font-bold text-slate-400" style="z-index:-1">No image</span>`:`<span class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-slate-400">${ic('shop','h-6 w-6')}<span class="text-[13px] font-bold">No image</span></span>`}</div><div class="mt-4 grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Close</button><button class="btn-neon" data-act="shopGo" data-id="${s.id}">Route here</button></div></div>`)}
->>>>>>> 6ad7f41ce85c27b88ee3c874eb38914926af1b89
+      // Storefront photo is resolved server-side (/api/shop-photo): a real
+      // storefront photo when one exists, otherwise the Google Maps link.
+      // Never a random stock picture.
+      openModal(`<div class="p-5"><div class="eyebrow">${s.verified?'Verified bike shop or café':'OpenStreetMap bike listing'}</div><h3 class="font-display mt-1 text-[24px] font-bold leading-tight">${esc(s.n)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${esc(s.address)}</p><div class="mt-4 relative rounded-xl border border-slate-800 overflow-hidden aspect-[4/3] bg-slate-800/60"><div id="shopPhotoBox" class="absolute inset-0 flex items-center justify-center text-slate-500">${ic('shop','h-7 w-7')}</div><img id="shopPhoto" alt="Storefront of ${esc(s.n)}" class="absolute inset-0 h-full w-full object-cover" style="display:none"></div><a class="btn-ghost mt-3 flex w-full" href="${esc(gmaps)}" target="_blank" rel="noopener">${ic('pin','h-4 w-4')}View storefront on Google Maps</a><div class="mt-3 grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Close</button><button class="btn-neon" data-act="shopGo" data-id="${s.id}">Route here</button></div></div>`);
+      loadShopPhoto(s)}
   else{const a=best.a;openModal(`<div class="p-5"><div class="eyebrow">Live city alert · ${esc(a.alert_type)}</div><h3 class="font-display mt-1 text-[22px] font-bold leading-tight">${esc(a.title)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${esc(a.place_text||'Location pinned on the map')}${a.note?' — '+esc(a.note):''}</p>${a.source_url?`<a class="btn-ghost mt-4 flex w-full" href="${esc(a.source_url)}" target="_blank" rel="noopener">Read the latest news</a>`:''}<button class="btn-ghost mt-2 w-full" data-act="closeModal">Close</button></div>`)}
   return true}
+// Fetch a real storefront photo for a shop pin via /api/shop-photo.
+// Shows the photo when one exists; otherwise the modal keeps the Google Maps link.
+async function loadShopPhoto(s){
+  const img=$('#shopPhoto'),box=$('#shopPhotoBox');if(!img)return;
+  try{
+    const r=await fetch('/api/shop-photo?name='+encodeURIComponent(s.n||'')+'&lat='+s.lat+'&lng='+s.lng);
+    const j=await r.json();const u=j&&j.photoUrl?String(j.photoUrl):'';
+    if(u&&/^https?:\/\//.test(u)&&!/google\.com\/maps\/search/.test(u)){
+      img.onload=()=>{img.style.display='block';if(box)box.remove()};
+      img.onerror=()=>{img.style.display='none'};
+      img.src=u;
+    }
+  }catch(e){}
+}
 /* ---- start dialog + live mode ---- */
 function chooseMode(id){const r=state.routes.find(x=>x.id===id);if(!r)return;
   const row=(m,c,i,t,d)=>`<button class="choice" style="--cc:${c}" data-act="go" data-id="${id}" data-mode="${m}"><span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg" style="background:${c}33;color:${c}">${ic(i,'h-5 w-5')}</span><span class="min-w-0"><span class="block text-[14px] font-bold">${t}</span><span class="block text-[11.5px] leading-snug text-slate-400">${d}</span></span></button>`;
@@ -1827,6 +1858,8 @@ function init(){if(PHONE){document.body.classList.add('phone');setTimeout(phoneB
   const doFit=()=>{const r=viewRect();if(r.width>0&&needFit&&!mapHasLocation){fitView(allPts(),1);needFit=false;return true}return false};
   requestAnimationFrame(()=>{if(!doFit()){const ro=new ResizeObserver(()=>{if(doFit())ro.disconnect()});ro.observe(svg)}});
   setTimeout(scrollToActive,60);
+  $('#joePopIcon').innerHTML=ic('bot','h-5 w-5');$('#joePopSend').innerHTML=ic('send','h-4 w-4');
+  setTimeout(showJoePopup,4000);
 }
 init();locateMe(false);loadReal(true);
 })();
