@@ -4,7 +4,7 @@ import { NextResponse } from "next/server"
 // The key is read from the GEMINI_API_KEY environment variable and never
 // reaches the browser. If the free quota is hit, Joe says so honestly.
 
-const MODEL = "gemini-2.0-flash"
+const MODEL = "gemini-2.5-flash"
 const ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}`
 
 // Small in-memory cache for repeated questions (5 minute TTL).
@@ -39,12 +39,12 @@ function extractText(chunk: GeminiChunk): string {
 }
 
 export async function POST(request: Request) {
-  const key = process.env.GEMINI_API_KEY
+  const key = process.env.GEMINI_API_KEY || process.env.GEMINI_KEY
   if (!key) {
     return NextResponse.json(
       {
         error:
-          "Joe's AI brain is not connected yet. Add GEMINI_API_KEY in your Vercel environment variables (free key from aistudio.google.com) and redeploy.",
+          "Joe's AI brain is not connected. The server cannot see GEMINI_API_KEY or GEMINI_KEY. Confirm the variable is set for this deployment environment and redeploy.",
       },
       { status: 503 },
     )

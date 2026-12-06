@@ -1,76 +1,39 @@
 import { NextResponse } from "next/server"
 
-// /api/shop-photo?name=ShopName&lat=13.7159&lng=100.5686
-// Returns a real storefront photo URL when available, otherwise a Google Maps link.
-// Uses Google Places Photo API if GOOGLE_PLACES_API_KEY is set; otherwise
-// returns a Maps search link so the user can view real photos.
-
-const PLACES_ENDPOINT = "https://places.googleapis.com/v1/places"
+const MIRRORS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://lz4.overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+]
 
 export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url)
-  const name = searchParams.get("name") || ""
-  const lat = searchParams.get("lat") || ""
-  const lng = searchParams.get("lng") || ""
-
-  if (!lat || !lng) {
-    return NextResponse.json(
-      { error: "Missing lat/lng parameters." },
-      { status: 400 },
-    )
+  const params = new URL(request.url).searchParams
+  const name = (params.get("name") || "").trim().slice(0, 120)
+  const lat = Number(params.get("lat"))
+  const lng = Number(params.get("lng"))
+  if (!name || !Number.isFinite(lat) || !Number.isFinite(lng) || lat < 13.35 || lat > 14.05 || lng < 100.25 || lng > 101.03) {
+    return NextResponse.json({ error: "Invalid shop lookup." }, { status: 400 })
   }
 
-  const placesKey = process.env.GOOGLE_PLACES_API_KEY
-
-  if (placesKey) {
+  const safeName = name.replace(/["\\]/g, "")
+  const query = `[out:json][timeout:5];nwr(around:120,${lat},${lng})[name="${safeName}"];out tags;`
+  for (const endpoint of MIRRORS) {
     try {
-      const placeId = await resolvePlaceId(name, lat, lng, placesKey)
-      if (placeId) {
-        const photoRef = await getPhotoRef(placeId, placesKey)
-        if (photoRef) {
-          const url = new URL(
-            `https://places.googleapis.com/v1/${photoRef.name}/photos`,
-          )
-          url.searchParams.set("maxWidthPx", "400")
-          url.searchParams.set("key", placesKey)
-          return NextResponse.json({ photoUrl: url.toString() })
-        }
-      }
-    } catch (e) {
-      console.error("[shop-photo] Places error:", e)
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+        body: `data=${encodeURIComponent(query)}`,
+        signal: AbortSignal.timeout(5500),
+        next: { revalidate: 86400 },
+      })
+      if (!response.ok) continue
+      const data = await response.json()
+      const image = data.elements?.map((element: { tags?: Record<string, string> }) => element.tags?.image).find((value: unknown) => typeof value === "string" && /^https:\/\//i.test(value))
+      if (image) return NextResponse.json({ photoUrl: image }, { headers: { "cache-control": "public, s-maxage=86400" } })
+    } catch {
+      continue
     }
   }
 
-  // Fallback: return a Google Maps search link so the user can view real photos.
-  const query = encodeURIComponent(`${name || "bike shop"} ${lat},${lng} Bangkok`)
-  const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${query}`
-  return NextResponse.json({ photoUrl: mapsUrl })
-}
-
-async function resolvePlaceId(name: string, lat: string, lng: string, key: string): Promise<string | null> {
-  const url = new URL(`${PLACES_ENDPOINT}/search`)
-  url.searchParams.set("key", key)
-  url.searchParams.set("input", name || "")
-  url.searchParams.set("inputtype", "text_query")
-  url.searchParams.set("location", `${lat},${lng}`)
-  url.searchParams.set("radius", "500")
-  url.searchParams.set("fields", "place_id")
-
-  const res = await fetch(url.toString())
-  if (!res.ok) throw new Error(`Places search ${res.status}`)
-  const data = await res.json()
-  const results = data.results || []
-  return results.length ? results[0].place_id || null : null
-}
-
-async function getPhotoRef(placeId: string, key: string): Promise<{ name: string } | null> {
-  const url = new URL(`${PLACES_ENDPOINT}/${placeId}`)
-  url.searchParams.set("key", key)
-  url.searchParams.set("fields", "photos")
-
-  const res = await fetch(url.toString())
-  if (!res.ok) return null
-  const data = await res.json()
-  const photos = data.photos || []
-  return photos.length ? { name: photos[0].name } : null
+  return NextResponse.json({ photoUrl: null }, { headers: { "cache-control": "public, s-maxage=86400" } })
 }
