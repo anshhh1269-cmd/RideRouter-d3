@@ -14,6 +14,46 @@ body.phone header,body.phone #nav,body.phone #planner,body.phone #cards-wrap,bod
   body.phone.riding #hud>div:last-child{bottom:12px!important}
 #joePopup{will-change:opacity,transform}
 body.riding #joePopup{display:none!important}
+body.mobile-ui #joePopup{display:none!important}
+body.mobile-ui #app{padding:calc(env(safe-area-inset-top,0px) + 5px) max(8px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 5px) max(8px,env(safe-area-inset-left,0px))!important;gap:6px!important}
+body.mobile-ui header{gap:6px!important}
+body.mobile-ui header .h-10{height:2.25rem!important;width:2.25rem!important}
+body.mobile-ui header .font-display.text-\[22px\]{font-size:19px!important}
+body.mobile-ui #planner{top:6px!important;left:6px!important;right:6px!important;width:auto!important}
+body.mobile-ui #planner>div:first-child{padding:7px!important}
+body.mobile-ui #insight{display:none!important}
+body.mobile-ui #mapCtl{top:8.5rem!important;right:8px!important;gap:5px!important}
+body.mobile-ui #mapCtl .icon-btn{height:2.25rem;width:2.25rem}
+body.mobile-ui #cards-wrap{max-height:34vh;overflow:hidden!important}
+body.mobile-ui #sheetToggle{padding:3px 10px!important;font-size:10px!important}
+body.mobile-ui #cmp{padding-bottom:3px!important}
+body.mobile-ui #cards{gap:7px!important;padding-bottom:6px!important}
+body.mobile-ui .route-card{width:min(86vw,22rem)!important;padding:0!important}
+body.mobile-ui .route-card .p-4{padding:10px!important}
+body.mobile-ui .route-card .grid-cols-\[1\.1fr_1\.2fr_\.8fr\]{gap:7px!important;padding:8px 10px 0!important}
+body.mobile-ui .route-card .num.text-\[38px\]{font-size:28px!important}
+body.mobile-ui .route-card .card-extra,body.mobile-ui .route-card .px-4.pt-2{display:none!important}
+body.mobile-ui .route-card .flex.items-center.gap-2.p-4{padding:8px 10px!important}
+body.mobile-ui .route-card .btn-neon,body.mobile-ui .route-card .btn-ghost{padding:8px!important;min-height:36px!important}
+body.mobile-ui.riding header,body.mobile-ui.riding #nav,body.mobile-ui.riding #planner,body.mobile-ui.riding #cards-wrap,body.mobile-ui.riding #mapHint,body.mobile-ui.riding #mapCtl,body.mobile-ui.riding #safetyDock,body.mobile-ui.riding #phoneTools,body.mobile-ui.riding #dimOv{display:none!important}
+body.mobile-ui.riding .map-panel{left:0!important;right:0!important;top:0!important;bottom:0!important;border-radius:0!important}
+body.mobile-ui.riding #hud>div:first-child{top:calc(env(safe-area-inset-top,0px) + 8px)!important;left:8px!important;right:8px!important;width:auto!important}
+body.mobile-ui.riding #hud>div:first-child>div{gap:8px!important;padding:8px!important}
+body.mobile-ui.riding #manIcon{height:36px!important;width:36px!important}
+body.mobile-ui.riding #manDist{font-size:25px!important}
+body.mobile-ui.riding #hudVoice{display:none!important}
+body.mobile-ui.riding #hud>div:last-child{left:8px!important;right:8px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 8px)!important;width:auto!important}
+body.mobile-ui.riding #hud>div:last-child>div{padding:9px!important}
+body.mobile-ui.riding #hud .grid.grid-cols-4{grid-template-columns:1fr 1fr!important;gap:6px!important;align-items:center!important}
+body.mobile-ui.riding #hud .grid.grid-cols-4>div:first-child,body.mobile-ui.riding #hud .grid.grid-cols-4>div:nth-child(4){display:none!important}
+body.mobile-ui.riding #hud .grid.grid-cols-4 .num{font-size:23px!important}
+body.mobile-ui.riding #hud .grid.grid-cols-4 .eyebrow{font-size:9px!important}
+body.mobile-ui.riding #hud .mt-3.h-1\.5{margin-top:6px!important}
+body.mobile-ui.riding #hud .mt-3.flex.flex-wrap{margin-top:6px!important;justify-content:flex-end!important}
+body.mobile-ui.riding #hud .mt-3.flex.flex-wrap>div:first-child,body.mobile-ui.riding #hud #demoLbl{display:none!important}
+body.mobile-ui.riding #hud [data-act=end]{min-height:36px!important;padding:6px 12px!important;font-size:12px!important}
+body.mobile-ui.riding #weatherHud,body.mobile-ui.riding #rrBanner{display:none!important}
+body:not(.map-screen) #safetyDock{display:none!important}
 body.phone.joe-open #bot{display:flex!important}
 body.phone.joe-open #botScrim{display:block!important;opacity:1!important;pointer-events:auto!important}
 #qrBox svg{width:100%;height:100%}
@@ -980,7 +1020,7 @@ function renderPost(anim){
 /* ============================================================
    H) COINS + SPONSORED MARKETPLACE
    ============================================================ */
-const PICKUP_SHOP={id:'pickup_shop',n:'The 2nd Bike',th:'The 2nd Bike',lat:13.70596,lng:100.52901,address:'The Place 9, Chan 18/2 Alley, Bangkok',xy:proj(13.70596,100.52901),t:'shop',verified:true,img:'https://images.unsplash.com/photo-1485965120184-e220f721d03e?w=400&h=300&fit=crop'};
+const PICKUP_SHOP={id:'pickup_shop',n:'The 2nd Bike',th:'The 2nd Bike',lat:13.70596,lng:100.52901,address:'The Place 9, Chan 18/2 Alley, Bangkok',xy:proj(13.70596,100.52901),t:'shop',verified:true};
 const PRODUCTS=[
  {id:'lights',cat:'lights',name:'Premium LED Bike Lights',price:850,desc:'USB-C rechargeable front and rear set. 600 lumens, six modes and rain-proof for monsoon rides.',specs:['600 lm','IPX6','USB-C'],vendor:'The 2nd Bike',ll:[13.70596,100.52901],art:'lights'},
  {id:'helmet',cat:'safety',name:'Carbon Fiber Helmet',price:4200,desc:'Ultralight 245 g shell with 21 vents for Bangkok heat, rear dial fit and a magnetic visor.',specs:['245 g','21 vents','Visor'],vendor:'The 2nd Bike',ll:[13.70596,100.52901],art:'helmet'},
@@ -1119,7 +1159,7 @@ function startRide(id,mode='demo'){
   state.active=id;drawRoutes();$$('.route-card').forEach(c=>c.classList.toggle('is-active',c.dataset.route===id));
   if(mode==='live')liveStart();document.body.classList.add('riding');['#planner','#cards-wrap','#mapHint'].forEach(s=>{const e=$(s);e&&(e.hidden=true)});$('#hud').hidden=false;$('#multGrp').hidden=$('#demoLbl').hidden=$('[data-act=skip]').hidden=mode==='live';
   $('#rider').innerHTML=`<path id="trail" class="route-line" data-sw="5.5" stroke="#ffffff" opacity=".95" style="filter:drop-shadow(0 0 6px #3dff8f)"/><g class="mk" id="rdr" data-x="0" data-y="0"><circle r="18" fill="#3dff8f" class="pulse" opacity=".4"/><circle r="11.5" fill="#060a10" stroke="#3dff8f" stroke-width="2.6"/><g id="rdrA"><path d="M0-6.8 5.2 5.2 0 2.7-5.2 5.2Z" fill="#3dff8f"/></g></g>`;refreshDeps();
-  const P=pointAt(r,0),rc=viewRect(),k=12.5;state.follow=true;flyTo(rc.width/2-P.x*k,rc.height*.58-P.y*k,k,650);
+  const P=pointAt(r,0),rc=viewRect(),k=innerWidth<=640?15:12.5;state.follow=true;flyTo(rc.width/2-P.x*k,rc.height*.58-P.y*k,k,650);
   $$('.multbtn').forEach(b=>b.classList.toggle('bg-emerald-400/20',+b.dataset.mult===state.mult));$$('.multbtn').forEach(b=>b.classList.toggle('text-emerald-200',+b.dataset.mult===state.mult));
   $('#hBar').style.background=r.hex;
   sfx.start();refreshWeather(true);clearInterval(weatherTimer);weatherTimer=setInterval(()=>refreshWeather(false),15*60*1000);Voice.say(state.lang==='th'?`เริ่มปั่นไป${r.B.th||r.B.n} ระยะทาง ${r.km.toFixed(1)} กิโลเมตร ประมาณ ${r.mins} นาที`:`Starting ${r.name} to ${r.B.n}. ${r.km.toFixed(1)} kilometres, about ${r.mins} minutes.`);
@@ -1137,7 +1177,7 @@ function rideLoop(now){
   const P=pointAt(r,R.s),f=R.s/r.len,rd=$('#rdr');
   if(rd){rd.dataset.x=P.x.toFixed(1);rd.dataset.y=P.y.toFixed(1);rd.setAttribute('transform',`translate(${P.x.toFixed(1)} ${P.y.toFixed(1)}) scale(${(1/cam.k).toFixed(4)})`);$('#rdrA').setAttribute('transform',`rotate(${P.ang.toFixed(0)})`)}
   let i=0;while(i<r.cum.length-1&&r.cum[i+1]<=R.s)i++;$('#trail').setAttribute('d',pathD([...r.pts.slice(0,i+1),[P.x,P.y]]));
-  if(state.follow&&!tw){const rc=viewRect(),rad=P.ang*Math.PI/180,look=12,fx=P.x+Math.sin(rad)*look,fy=P.y-Math.cos(rad)*look;setCam(lerp(cam.tx,rc.width/2-fx*cam.k,.16),lerp(cam.ty,rc.height*.52-fy*cam.k,.16),lerp(cam.k,12.5,.06))}
+  if(state.follow&&!tw){const rc=viewRect(),rad=P.ang*Math.PI/180,look=12,fx=P.x+Math.sin(rad)*look,fy=P.y-Math.cos(rad)*look,rideZoom=innerWidth<=640?15:12.5;setCam(lerp(cam.tx,rc.width/2-fx*cam.k,.16),lerp(cam.ty,rc.height*.52-fy*cam.k,.16),lerp(cam.k,rideZoom,.06))}
   const mi=Math.max(0,r.man.findIndex(m=>m.s>R.s+4)),nm=r.man[mi],dist=Math.max(0,(nm.s-R.s)/PX*TORT);
   if(mi>0&&nm.dir!=='end'){if(dist<.4&&!R.ann.has(mi+'a')){R.ann.add(mi+'a');speakMan(nm,dist,true)}
     if(dist<.06&&!R.ann.has(mi+'b')){R.ann.add(mi+'b');sfx.turn();speakMan(nm,dist,false)}}
@@ -1283,18 +1323,15 @@ async function botSend(q){
   const it=intent(q);if(it){if(it.a==='route'){selectRoute(it.id,{silent:true})}else if(it.a==='tab'){setTab(it.id)}else if(it.a==='start'){botClose();setTimeout(()=>chooseMode(state.active),400)}}
   const el=botAdd('bot','');el.innerHTML='<span class="dots"><i></i><i></i><i></i></span>';
   const finish=t=>{bot.history.push({role:'bot',text:t});bot.busy=false;if(bot.speak)Voice.say(t,true)};
-  let ok=false;
+  let aiError='';let ok=false;
   try{const hist=bot.history.slice(-7,-1).map(m=>`${m.role==='user'?'Rider':'Joe'}: ${m.text}`).join('\n');
   const res=await fetch('/api/joe',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({question:q,context:botCtx()+`${it?`\nApp action already done: ${it.a} ${it.id||''}`:''}`,history:hist,stream:true})});
-  if(!res.ok)throw new Error('Joe unavailable');
+  if(!res.ok){const data=await res.json().catch(()=>null);throw new Error(data&&data.error?data.error:`Joe request failed (${res.status}).`)}
   const reader=res.body.getReader();const dec=new TextDecoder();let full='';
   while(true){const{done,value}=await reader.read();if(done)break;full+=dec.decode(value,{stream:true});el.textContent=full;$('#botMsgs').scrollTop=1e6;}
-  if(!full.trim())throw new Error('Empty answer');ok=true;finish(full.trim())}catch(e){ok=false}
-    // The AI comes first. The canned script below is ONLY for instant deterministic
-  // intents (route stats, weather readout). Anything else must never masquerade
-  // as an AI answer, so Joe says plainly that his AI brain is unreachable.
+  if(!full.trim())throw new Error('Gemini returned an empty answer.');ok=true;finish(full.trim())}catch(e){ok=false;aiError=e instanceof Error?e.message:'AI request failed.'}
   if(!ok){
-    const t=it?'Here is what I can do in the app itself: '+localAnswer(q,it):'My AI brain is unreachable right now, so I cannot answer that reliably. Check your connection or try again in a moment — everything else in RideRouter still works.';
+    const t=aiError|| (it?'Here is what I can do in the app itself: '+localAnswer(q,it):'Joe could not get a reply from Gemini. Please try again shortly.');
     el.textContent='';streamLocal(el,t,()=>finish(t));
   }
 }
@@ -1643,20 +1680,10 @@ function safeBadges(r){if(!r.real)return safeBadge('alert','Demo geometry: no re
   +(r.unmatched>25?safeBadge('alert',`${r.unmatched}% of sampled route segments could not be matched to OSM road ways`):'')}
 
 /* ---- live city layer: sponsored shops, city alerts, rider reports on the map ---- */
-/* Real Bangkok bike shops and cafés. Storefront photos are resolved server-side by
-   /api/shop-photo (Google Places when GOOGLE_PLACES_API_KEY is set, otherwise
-   OpenStreetMap image tags). No stock photos are ever shown. Live OSM listings are
-   added on top by loadOsmBikePins. Moon Rider Cafe was removed (closed). */
-const SHOP_PINS=[PICKUP_SHOP,
- {id:'bico_cafe',n:'Bico Cafe',th:'Bico Cafe',lat:13.7159,lng:100.5686,address:'61/52 Sukhumvit Soi 26, Khlong Tan, Bangkok',xy:proj(13.7159,100.5686),t:'shop',verified:true},
- {id:'aran_bicicletta',n:'Aran Bicicletta Cycle House & Cafe',th:'Aran Bicicletta Cycle House & Cafe',lat:13.783793,lng:100.543494,address:'Phahonyothin Soi Aree 2, Bangkok',xy:proj(13.783793,100.543494),t:'shop',verified:true},
- {id:'granny_bike_cafe',n:'Granny Bike & Cafe',th:'Granny Bike & Cafe',lat:13.74974,lng:100.498207,address:'Phra Nakhon, near Khao San Road, Bangkok',xy:proj(13.74974,100.498207),t:'shop',verified:true},
- {id:'touring_boy_bike_cafe',n:'Touring Boy Bike Cafe',th:'Touring Boy Bike Cafe',lat:13.76074,lng:100.51194,address:'Dusit, Bangkok',xy:proj(13.76074,100.51194),t:'shop',verified:true},
- {id:'rebuild_bike_cafe',n:'Rebuild Bike & Cafe',th:'Rebuild Bike & Cafe',lat:13.7884069,lng:100.428199,address:'Western Bangkok, Thailand',xy:proj(13.7884069,100.428199),t:'shop',verified:true},
- {id:'candbike_bangkok',n:'Candbike Bangkok Tours',th:'Candbike Bangkok Tours',lat:13.7205,lng:100.5103,address:'429 Krung Thon Buri Road, Bang Yi Ruea, Thonburi, Bangkok',xy:proj(13.7205,100.5103),t:'shop',verified:true},
- {id:'sealee_fixed',n:'Sealee Fixed',th:'Sealee Fixed',lat:13.802,lng:100.57,address:'Lat Phrao, Bangkok',xy:proj(13.802,100.57),t:'shop',verified:true},
- {id:'wheels_bike_bistro',n:'The Wheels Bike & Bistro',th:'The Wheels Bike & Bistro',lat:13.6648,lng:100.642,address:'228 Srinakarin Road, Bangkok',xy:proj(13.6648,100.642),t:'shop',verified:true}];
-async function loadOsmBikePins(){const q='[out:json][timeout:15];(nwr["shop"="bicycle"](13.45,100.30,14.00,100.98);nwr["amenity"="bicycle_rental"](13.45,100.30,14.00,100.98);nwr["amenity"="cafe"]["name"~"bike|bicycle|velo|cycle",i](13.45,100.30,14.00,100.98);nwr["name"~"bike|bicycle|velo|cycle",i](13.45,100.30,14.00,100.98););out center tags;';try{const j=await hedge(q,[]),seen=new Set(SHOP_PINS.map(s=>s.n.toLowerCase()+'|'+s.lat.toFixed(3)+'|'+s.lng.toFixed(3)));(j.elements||[]).forEach(e=>{const t=e.tags||{},lat=Number(e.lat??e.center?.lat),lng=Number(e.lon??e.center?.lon),n=t.name||t['name:en'];if(!n||!Number.isFinite(lat)||!Number.isFinite(lng)||!/bike|bicycle|velo|cycle/i.test(n)&&t.shop!=='bicycle'&&t.amenity!=='bicycle_rental')return;const key=n.toLowerCase()+'|'+lat.toFixed(3)+'|'+lng.toFixed(3);if(seen.has(key))return;seen.add(key);const address=[t['addr:housenumber'],t['addr:street'],t['addr:district']||t['addr:suburb']].filter(Boolean).join(' ');SHOP_PINS.push({id:'osm_shop_'+hash(key),n,th:n,lat,lng,address:address||'Bangkok · OpenStreetMap listing',xy:proj(lat,lng),t:'shop',verified:false})});drawRoutes()}catch(e){}}
+/* Keep the known pickup listing and add only explicit OSM bike shops/rentals.
+   A missing storefront image does not prove that a business is closed. */
+const SHOP_PINS=[PICKUP_SHOP];
+async function loadOsmBikePins(){const q='[out:json][timeout:15];(nwr["shop"="bicycle"](13.45,100.30,14.00,100.98);nwr["amenity"="bicycle_rental"](13.45,100.30,14.00,100.98););out center tags;';try{const j=await hedge(q,[]),seen=new Set(SHOP_PINS.map(s=>s.n.toLowerCase()+'|'+s.lat.toFixed(3)+'|'+s.lng.toFixed(3)));(j.elements||[]).forEach(e=>{const t=e.tags||{},lat=Number(e.lat??e.center?.lat),lng=Number(e.lon??e.center?.lng??e.center?.lon),n=t.name||t['name:en'];if(!n||!Number.isFinite(lat)||!Number.isFinite(lng)||!((t.shop==='bicycle')||(t.amenity==='bicycle_rental')))return;const key=n.toLowerCase()+'|'+lat.toFixed(3)+'|'+lng.toFixed(3);if(seen.has(key))return;seen.add(key);const address=[t['addr:housenumber'],t['addr:street'],t['addr:district']||t['addr:suburb']].filter(Boolean).join(' ');SHOP_PINS.push({id:'osm_shop_'+hash(key),n,th:n,lat,lng,address:address||'Bangkok · OpenStreetMap listing',xy:proj(lat,lng),t:'shop',verified:false,photo:t.image||''})});drawRoutes()}catch(e){}}
 const SBFN='https://mishbgyzhswkiccvwnpi.supabase.co/functions/v1',SBKEY='sb_publishable_jVpZFihicDaNDx1CPEQabA_ryiCqOq9';
 const ALERT_STYLE={accident:['#fb7185','!'],fire:['#f97316','F'],flood:['#38bdf8','W'],roadwork:['#fbbf24','R'],police:['#60a5fa','P'],traffic:['#fbbf24','T'],hazard:['#fb7185','!'],other:['#a78bfa','i']};
 let cityAlerts=[],shopPing=null;
@@ -1684,29 +1711,10 @@ function pinHit(e){const r=viewRect(),wx=(e.clientX-r.left-cam.tx)/cam.k,wy=(e.c
   cityAlerts.forEach(a=>{if(!Number.isFinite(a.latitude))return;const[x,y]=proj(a.latitude,a.longitude),d=Math.hypot(x-wx,y-wy);if(d<bd){bd=d;best={type:'alert',a}}});
   if(!best)SHOP_PINS.forEach(s=>{const d=Math.hypot(s.xy[0]-wx,s.xy[1]-wy);if(d<bd){bd=d;best={type:'shop',s}}});
   if(!best)return false;
-  if(best.type==='shop'){const s=best.s;
-      const gmaps='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent((s.n||'bike shop')+' '+((s.address||'Bangkok'))+' Bangkok');
-      // Storefront photo is resolved server-side (/api/shop-photo): a real
-      // storefront photo when one exists, otherwise the Google Maps link.
-      // Never a random stock picture.
-      openModal(`<div class="p-5"><div class="eyebrow">${s.verified?'Verified bike shop or café':'OpenStreetMap bike listing'}</div><h3 class="font-display mt-1 text-[24px] font-bold leading-tight">${esc(s.n)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${esc(s.address)}</p><div class="mt-4 relative rounded-xl border border-slate-800 overflow-hidden aspect-[4/3] bg-slate-800/60"><div id="shopPhotoBox" class="absolute inset-0 flex items-center justify-center text-slate-500">${ic('shop','h-7 w-7')}</div><img id="shopPhoto" alt="Storefront of ${esc(s.n)}" class="absolute inset-0 h-full w-full object-cover" style="display:none"></div><a class="btn-ghost mt-3 flex w-full" href="${esc(gmaps)}" target="_blank" rel="noopener">${ic('pin','h-4 w-4')}View storefront on Google Maps</a><div class="mt-3 grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Close</button><button class="btn-neon" data-act="shopGo" data-id="${s.id}">Route here</button></div></div>`);
-      loadShopPhoto(s)}
+  if(best.type==='shop'){const s=best.s,photo=typeof s.photo==='string'&&/^https?:\/\//i.test(s.photo)?s.photo:'';
+      openModal(`<div class="p-5"><div class="eyebrow">${s.verified?'Pickup shop':'OpenStreetMap bike shop listing'}</div><h3 class="font-display mt-1 text-[24px] font-bold leading-tight">${esc(s.n)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${esc(s.address||'Bangkok')}</p><div class="mt-4 relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-slate-800/60">${photo?`<img src="${esc(photo)}" alt="Storefront of ${esc(s.n)}" class="absolute inset-0 h-full w-full object-cover" loading="lazy" onerror="this.remove();this.parentElement.querySelector('[data-no-photo]').hidden=false">`:''}<div data-no-photo ${photo?'hidden':''} class="flex flex-col items-center gap-2 text-center text-slate-400">${ic('shop','h-7 w-7')}<span class="text-[12px]">No verified storefront photo in this listing</span></div></div><div class="mt-3 grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Close</button><button class="btn-neon" data-act="shopGo" data-id="${s.id}">Route here</button></div></div>`)}
   else{const a=best.a;openModal(`<div class="p-5"><div class="eyebrow">Live city alert · ${esc(a.alert_type)}</div><h3 class="font-display mt-1 text-[22px] font-bold leading-tight">${esc(a.title)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${esc(a.place_text||'Location pinned on the map')}${a.note?' — '+esc(a.note):''}</p>${a.source_url?`<a class="btn-ghost mt-4 flex w-full" href="${esc(a.source_url)}" target="_blank" rel="noopener">Read the latest news</a>`:''}<button class="btn-ghost mt-2 w-full" data-act="closeModal">Close</button></div>`)}
   return true}
-// Fetch a real storefront photo for a shop pin via /api/shop-photo.
-// Shows the photo when one exists; otherwise the modal keeps the Google Maps link.
-async function loadShopPhoto(s){
-  const img=$('#shopPhoto'),box=$('#shopPhotoBox');if(!img)return;
-  try{
-    const r=await fetch('/api/shop-photo?name='+encodeURIComponent(s.n||'')+'&lat='+s.lat+'&lng='+s.lng);
-    const j=await r.json();const u=j&&j.photoUrl?String(j.photoUrl):'';
-    if(u&&/^https?:\/\//.test(u)&&!/google\.com\/maps\/search/.test(u)){
-      img.onload=()=>{img.style.display='block';if(box)box.remove()};
-      img.onerror=()=>{img.style.display='none'};
-      img.src=u;
-    }
-  }catch(e){}
-}
 /* ---- start dialog + live mode ---- */
 function chooseMode(id){const r=state.routes.find(x=>x.id===id);if(!r)return;
   const row=(m,c,i,t,d)=>`<button class="choice" style="--cc:${c}" data-act="go" data-id="${id}" data-mode="${m}"><span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg" style="background:${c}33;color:${c}">${ic(i,'h-5 w-5')}</span><span class="min-w-0"><span class="block text-[14px] font-bold">${t}</span><span class="block text-[11.5px] leading-snug text-slate-400">${d}</span></span></button>`;
@@ -1727,7 +1735,7 @@ function liveStart(){const R=ride;if(!navigator.geolocation){toast('No GPS here.
    ============================================================ */
 let needFit=true,mapHasLocation=false;
 function setTab(t){
-  state.tab=t;['map','post','coins','info'].forEach(n=>{$('#s-'+n).hidden=n!==t});
+  state.tab=t;document.body.classList.toggle('map-screen',t==='map');['map','post','coins','info'].forEach(n=>{$('#s-'+n).hidden=n!==t});
   $$('.navbtn[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
   if(t==='map')requestAnimationFrame(()=>{if(needFit&&!ride&&!mapHasLocation&&viewRect().width){fitView(allPts(),1);needFit=false}});
   if(t==='post')renderPost(true);
@@ -1840,9 +1848,9 @@ cardsEl.addEventListener('scroll',()=>{clearTimeout(cst);cst=setTimeout(()=>{
   $$('.route-card').forEach(c=>{const d=Math.abs(c.offsetLeft+c.offsetWidth/2-mid);if(d<bd){bd=d;best=c}});
   if(best&&best.dataset.route!==state.active)selectRoute(best.dataset.route,{scroll:false});
 },130)});
-let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(state.tab==='map'&&!ride&&!mapHasLocation)fitView(allPts(),400)},250)});
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{document.body.classList.toggle('mobile-ui',innerWidth<=640);if(state.tab==='map'&&!ride&&!mapHasLocation)fitView(allPts(),400)},250)});
 
-function init(){if(PHONE){document.body.classList.add('phone');setTimeout(phoneBoot,80)}else if(FIRSTRUN)setTimeout(()=>toast('Welcome gift: 400 coins, saved on this device','ok'),1200);try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+function init(){document.body.classList.add('map-screen');document.body.classList.toggle('mobile-ui',innerWidth<=640);if(PHONE){document.body.classList.add('phone');setTimeout(phoneBoot,80)}else if(FIRSTRUN)setTimeout(()=>toast('Welcome gift: 400 coins, saved on this device','ok'),1200);try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
   $('#coinIcon').innerHTML=ic('coin','h-4 w-4');$('#botBtn').innerHTML=ic('bot','h-5 w-5');$('#swap').innerHTML=ic('swap','h-4 w-4 rotate-90');
   $('#insightIcon').innerHTML=ic('spark','h-3.5 w-3.5');$('#botAvatar').innerHTML=ic('bot','h-6 w-6');$('#botClose').innerHTML=ic('x','h-5 w-5');$('#botSend').innerHTML=ic('send','h-5 w-5');
   $('[data-act="zin"]').innerHTML=ic('plus','h-5 w-5');$('[data-act="zout"]').innerHTML=ic('minus','h-5 w-5');$('[data-act="fit"]').innerHTML=ic('locate','h-5 w-5');

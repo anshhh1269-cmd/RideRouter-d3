@@ -1,13 +1,7 @@
 import { NextResponse } from "next/server"
 
-// Joe's brain runs on Google Gemini (free tier via Google AI Studio).
-// The key is read from the GEMINI_API_KEY environment variable and never
-// reaches the browser. If the free quota is hit, Joe says so honestly.
-
-const MODEL = "gemini-2.0-flash"
+const MODEL = "gemini-2.5-flash"
 const ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}`
-
-// Small in-memory cache for repeated questions (5 minute TTL).
 const cache = new Map<string, { answer: string; ts: number }>()
 const CACHE_TTL = 5 * 60 * 1000
 
@@ -26,28 +20,34 @@ function cacheSet(key: string, answer: string) {
   }
 }
 
-const SYSTEM = `You are Joe, RideRouter's AI cycling copilot for Bangkok. You are knowledgeable, practical, and concise. Answer ANY question about bicycles, cycling, route planning, bike maintenance, gear, safety, Bangkok roads, traffic, weather, flooding, road rules, and how to use RideRouter. Reply in the rider's language (English or Thai). Use the supplied app context when relevant. Never invent live weather, traffic, prices, shop stock, laws, or route facts. If current information is unavailable, say so and give a safe next step. Do not claim any road is guaranteed safe. Keep answers under 120 words, plain text, no markdown.`
-
-type GeminiPart = { text?: string }
-type GeminiCandidate = { content?: { parts?: GeminiPart[] } }
-type GeminiChunk = { candidates?: GeminiCandidate[] }
+const SYSTEM = `You are Joe, RideRouter's AI cycling copilot for Bangkok. Be knowledgeable, practical, and concise. Answer questions about bicycles, cycling, routing, maintenance, gear, safety, Bangkok roads, weather, flooding, and the app. Reply in English or Thai, matching the rider. Use app context when useful. Never invent live conditions, prices, stock, laws, or route facts. Say when current information is unavailable. No road is guaranteed safe. Keep replies under 120 words, plain text.`
+type GeminiChunk = { candidates?: { content?: { parts?: { text?: string }[] } }[] }
 
 function extractText(chunk: GeminiChunk): string {
-  const parts = chunk.candidates?.[0]?.content?.parts
-  if (!Array.isArray(parts)) return ""
-  return parts.map((p) => p.text ?? "").join("")
+  return chunk.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") ?? ""
+}
+
+function geminiError(status: number, message: string) {
+  const text = message.toLowerCase()
+  if (status === 429 || text.includes("quota") || text.includes("rate limit")) {
+    return "Joe has reached Gemini's current free-tier limit. Please try again later."
+  }
+  if (status === 400 && (text.includes("api key") || text.includes("key not valid"))) {
+    return "Gemini rejected GEMINI_API_KEY. Check that the Vercel variable contains the full, active AI Studio key, then redeploy."
+  }
+  if (status === 403) {
+    return "Gemini denied this key. Check its API restrictions and make sure the Generative Language API is enabled for its Google project."
+  }
+  if (status === 404) {
+    return `Gemini model ${MODEL} was not found for this API key or API version.`
+  }
+  return "Gemini is temporarily unavailable. Please try again in a moment."
 }
 
 export async function POST(request: Request) {
-  const key = process.env.GEMINI_API_KEY
+  const key = process.env.GEMINI_API_KEY?.trim()
   if (!key) {
-    return NextResponse.json(
-      {
-        error:
-          "Joe's AI brain is not connected yet. Add GEMINI_API_KEY in your Vercel environment variables (free key from aistudio.google.com) and redeploy.",
-      },
-      { status: 503 },
-    )
+    return NextResponse.json({ error: "GEMINI_API_KEY is missing from this deployment's server environment. Add it to the active Vercel environment and redeploy." }, { status: 503 })
   }
 
   let body: { question?: unknown; context?: unknown; history?: unknown; stream?: unknown }
@@ -65,62 +65,46 @@ export async function POST(request: Request) {
   const q = question.trim()
   const cacheKey = q.toLowerCase()
   const cached = cacheGet(cacheKey)
-  if (cached) {
-    return NextResponse.json({ answer: cached, cached: true })
-  }
+  if (cached) return stream
+    ? new Response(cached, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-cache" } })
+    : NextResponse.json({ answer: cached, cached: true })
 
   const prompt = `APP CONTEXT:\n${String(context ?? "No route context available.")}\n\nRECENT CHAT:\n${String(history ?? "No previous chat.")}\n\nRIDER QUESTION:\n${q}`
-
   const payload = {
     systemInstruction: { parts: [{ text: SYSTEM }] },
     contents: [{ role: "user", parts: [{ text: prompt }] }],
     generationConfig: { maxOutputTokens: 400, temperature: 0.7 },
   }
-
-  const url = stream ? `${ENDPOINT}:streamGenerateContent?alt=sse&key=${key}` : `${ENDPOINT}:generateContent?key=${key}`
-
+  const url = `${ENDPOINT}:${stream ? "streamGenerateContent?alt=sse" : "generateContent"}`
   let res: Response
   try {
     res = await fetch(url, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify(payload),
     })
   } catch (error) {
-    console.error("[joe] network error:", error)
-    return NextResponse.json({ error: "Joe could not reach the AI service. Check your connection." }, { status: 503 })
-  }
-
-  if (res.status === 429) {
-    return NextResponse.json(
-      { error: "Joe has hit the free daily limit for now. Please try again later — everything else in RideRouter still works." },
-      { status: 429 },
-    )
+    console.error("[joe] Gemini connection failed:", error)
+    return NextResponse.json({ error: "RideRouter could not connect to Google's Gemini service. Check the deployment's outbound network and try again." }, { status: 503 })
   }
 
   if (!res.ok) {
     const detail = await res.text().catch(() => "")
-    console.error("[joe] gemini error:", res.status, detail)
-    return NextResponse.json({ error: "Joe is temporarily unavailable. Please try again in a moment." }, { status: 503 })
+    console.error("[joe] Gemini request rejected:", res.status, detail)
+    return NextResponse.json({ error: geminiError(res.status, detail) }, { status: res.status === 429 ? 429 : 503 })
   }
 
   if (!stream) {
-    try {
-      const json = (await res.json()) as GeminiChunk
-      const answer = extractText(json).trim()
-      if (!answer) throw new Error("empty answer")
-      cacheSet(cacheKey, answer)
-      return NextResponse.json({ answer })
-    } catch (error) {
-      console.error("[joe] parse error:", error)
-      return NextResponse.json({ error: "Joe returned an empty answer. Please try again." }, { status: 503 })
-    }
+    const json = await res.json() as GeminiChunk
+    const answer = extractText(json).trim()
+    if (!answer) return NextResponse.json({ error: "Gemini returned an empty answer. Please try again." }, { status: 503 })
+    cacheSet(cacheKey, answer)
+    return NextResponse.json({ answer })
   }
 
-  // Stream Gemini's SSE response straight through to the client as plain text.
   const encoder = new TextEncoder()
   const decoder = new TextDecoder()
-  const out = new ReadableStream({
+  const output = new ReadableStream({
     async start(controller) {
       const reader = res.body?.getReader()
       if (!reader) {
@@ -130,7 +114,7 @@ export async function POST(request: Request) {
       let buffer = ""
       let full = ""
       try {
-        for (;;) {
+        while (true) {
           const { done, value } = await reader.read()
           if (done) break
           buffer += decoder.decode(value, { stream: true })
@@ -142,19 +126,18 @@ export async function POST(request: Request) {
             const data = trimmed.slice(5).trim()
             if (!data || data === "[DONE]") continue
             try {
-              const chunk = JSON.parse(data) as GeminiChunk
-              const text = extractText(chunk)
+              const text = extractText(JSON.parse(data) as GeminiChunk)
               if (text) {
                 full += text
                 controller.enqueue(encoder.encode(text))
               }
             } catch {
-              // ignore partial JSON fragments
+              // Ignore incomplete SSE JSON frames.
             }
           }
         }
       } catch (error) {
-        console.error("[joe] stream error:", error)
+        console.error("[joe] Gemini stream failed:", error)
       } finally {
         controller.close()
         if (full.trim()) cacheSet(cacheKey, full.trim())
@@ -162,11 +145,8 @@ export async function POST(request: Request) {
     },
   })
 
-  return new Response(out, {
-    headers: {
-      "content-type": "text/plain; charset=utf-8",
-      "cache-control": "no-cache",
-    },
+  return new Response(output, {
+    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-cache" },
   })
 }
 
