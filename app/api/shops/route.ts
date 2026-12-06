@@ -35,7 +35,8 @@ export async function GET() {
         const isBicycleShop = tags.shop === "bicycle"
         const isRental = tags.amenity === "bicycle_rental"
         const isBikeCafe = tags.amenity === "cafe" && /bike|bicycle|velo|cycle/i.test(name || "")
-        if (!name || !Number.isFinite(lat) || !Number.isFinite(lng) || !(isBicycleShop || isRental || isBikeCafe)) return []
+        const markedClosed = tags.disused === "yes" || tags.abandoned === "yes" || tags.closed === "yes" || tags.shop === "vacant" || Boolean(tags["disused:shop"] || tags["abandoned:shop"])
+        if (!name || !Number.isFinite(lat) || !Number.isFinite(lng) || markedClosed || !(isBicycleShop || isRental || isBikeCafe)) return []
         return [{
           id: `${element.type || "osm"}_${element.id || `${lat}_${lng}`}`,
           name,
