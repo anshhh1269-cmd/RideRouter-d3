@@ -10,7 +10,7 @@ const MIRRORS = [
   "https://overpass.openstreetmap.fr/api/interpreter",
 ]
 const TAGS = [
-  "name", "name:en", "amenity", "bicycle_parking", "capacity", "covered", "access",
+  "name", "name:en", "amenity", "bicycle_parking", "bicycle_parking:stand_type", "capacity", "covered", "access",
   "opening_hours", "fee", "operator", "check_date", "survey:date", "lockable", "secure",
   "supervised", "surveillance", "description", "website",
 ]

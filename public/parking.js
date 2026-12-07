@@ -30,7 +30,9 @@
   const esc = (value) => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const tagsFor = (item) => item.tags || {};
   const kind = (item) => String(tagsFor(item).bicycle_parking || 'unspecified').toLowerCase();
-  const lockingMapped = (item) => kind(item) === 'lockers' || ['yes', 'designated'].includes(String(tagsFor(item).lockable || '').toLowerCase());
+  const rackKinds = ['stands', 'wide_stands', 'wall_loops', 'rack'];
+  const uStandMapped = (item) => /u.?shaped|inverted.?u|u-rack/.test(String(tagsFor(item)['bicycle_parking:stand_type'] || '').toLowerCase());
+  const lockingMapped = (item) => kind(item) === 'lockers' || rackKinds.includes(kind(item)) || uStandMapped(item) || ['yes', 'designated'].includes(String(tagsFor(item).lockable || '').toLowerCase());
   const matches = (item) => {
     if (filters.type !== 'all' && kind(item) !== filters.type) return false;
     if (filters.locking && !lockingMapped(item)) return false;
@@ -56,13 +58,15 @@
   const documentedStatus = (item) => {
     const t = tagsFor(item);
     if (kind(item) === 'lockers') return 'Lockers mapped; independently verified security is not available.';
+    if (uStandMapped(item)) return 'U-shaped stand is explicitly tagged in OSM; shape and condition are not verified.';
+    if (rackKinds.includes(kind(item))) return 'Rack/stand type mapped; check its shape and condition on site before relying on it.';
     if (t.lockable === 'yes' || t.secure === 'yes') return 'A locking/security attribute is mapped; this is not independently verified.';
     if (t.supervised === 'yes' || t.surveillance === 'yes') return 'Supervision or surveillance is mapped; this is not independently verified.';
     return 'Mapped bicycle parking. Locking and security details are not documented.';
   };
   const showFacility = (item) => {
     const t = tagsFor(item);
-    body.innerHTML = `<div class="parking-label">OpenStreetMap · mapped, not independently verified</div><h2 id="parkingTitle">${esc(t.name || t['name:en'] || 'Bicycle parking')}</h2><p>${esc(documentedStatus(item))}</p>${detail('Parking type', t.bicycle_parking || 'Not specified in OSM')}${detail('Capacity', t.capacity)}${detail('Covered', t.covered)}${detail('Locking facilities', kind(item) === 'lockers' ? 'Lockers mapped; security not independently verified' : t.lockable || t.secure || 'Not documented')}${detail('Access', t.access)}${detail('Opening hours', t.opening_hours)}${detail('Fee', t.fee)}${detail('Last OSM check date', t.check_date || t['survey:date'])}${detail('Coordinates', `${item.lat.toFixed(5)}, ${item.lon.toFixed(5)}`)}${detail('Source', 'OpenStreetMap')}`;
+    body.innerHTML = `<div class="parking-label">OpenStreetMap · mapped, not independently verified</div><h2 id="parkingTitle">${esc(t.name || t['name:en'] || 'Bicycle parking')}</h2><p>${esc(documentedStatus(item))}</p>${detail('Parking type', t.bicycle_parking || 'Not specified in OSM')}${detail('Stand type', t['bicycle_parking:stand_type'])}${detail('Capacity', t.capacity)}${detail('Covered', t.covered)}${detail('Locking facilities', kind(item) === 'lockers' ? 'Lockers mapped; security not independently verified' : uStandMapped(item) ? 'U-shaped stand tag mapped; verify onsite' : rackKinds.includes(kind(item)) ? 'Rack/stand type mapped; check onsite' : t.lockable || t.secure || 'Not documented')}${detail('Access', t.access)}${detail('Opening hours', t.opening_hours)}${detail('Fee', t.fee)}${detail('Last OSM check date', t.check_date || t['survey:date'])}${detail('Coordinates', `${item.lat.toFixed(5)}, ${item.lon.toFixed(5)}`)}${detail('Source', 'OpenStreetMap')}`;
     dialog.showModal();
   };
   const showCluster = (items) => {
@@ -72,7 +76,7 @@
   const showFilters = () => {
     const current = visibleItems().length;
     const types = [...new Set(features.map(kind))].sort();
-    body.innerHTML = `<div class="parking-label">OpenStreetMap coverage · Bangkok</div><h2 id="parkingTitle">Bicycle parking</h2><p>Mapped locations are not a complete inventory of real-world facilities. OSM pins are not independent security verification.</p><div class="parking-detail"><strong>Mapped locations in RideRouter data</strong>${loading ? 'Loading…' : features.length}</div><div class="parking-detail"><strong>Matching locations in current map area</strong><span data-parking-visible>${loading ? '…' : current}</span></div><div class="parking-detail"><strong>Independently verified locations</strong>Not available · this app has no authenticated verification flow</div><label class="parking-row"><input id="parkingShowToggle" type="checkbox" ${filters.show ? 'checked' : ''}> Show map pins</label><label for="parkingTypeFilter" class="parking-row">Parking type</label><select id="parkingTypeFilter"><option value="all">All mapped types</option>${types.map(type => `<option value="${esc(type)}" ${filters.type === type ? 'selected' : ''}>${esc(type.replaceAll('_', ' '))}</option>`).join('')}</select><label class="parking-row"><input id="parkingLockFilter" type="checkbox" ${filters.locking ? 'checked' : ''}> Only documented lockers/locking attributes</label><p>“Locking documented” is not the same as “secure” or user-verified. Source: OpenStreetMap. Data may be incomplete or outdated.</p>`;
+    body.innerHTML = `<div class="parking-label">OpenStreetMap coverage · Bangkok</div><h2 id="parkingTitle">Bicycle parking</h2><p>Mapped locations are not a complete inventory of real-world facilities. OSM pins are not independent security verification.</p><div class="parking-detail"><strong>Mapped locations in RideRouter data</strong>${loading ? 'Loading…' : features.length}</div><div class="parking-detail"><strong>Matching locations in current map area</strong><span data-parking-visible>${loading ? '…' : current}</span></div><div class="parking-detail"><strong>Independently verified locations</strong>Not available · this app has no authenticated verification flow</div><label class="parking-row"><input id="parkingShowToggle" type="checkbox" ${filters.show ? 'checked' : ''}> Show map pins</label><label for="parkingTypeFilter" class="parking-row">Parking type</label><select id="parkingTypeFilter"><option value="all">All mapped types</option>${types.map(type => `<option value="${esc(type)}" ${filters.type === type ? 'selected' : ''}>${esc(type.replaceAll('_', ' '))}</option>`).join('')}</select><label class="parking-row"><input id="parkingLockFilter" type="checkbox" ${filters.locking ? 'checked' : ''}> Show rack/stand/locker types or documented lockable features</label><p>Rack/stand types can include U-style racks, but OSM does not confirm exact shape, condition, or security. Source: OpenStreetMap; data may be incomplete or outdated.</p>`;
     if (!dialog.open) dialog.showModal();
   };
 
@@ -109,7 +113,7 @@
       group.setAttribute('tabindex', '0');
       const locking = items.every(lockingMapped);
       const markerColor = locking ? '#fbbf24' : '#6ee7b7';
-      group.setAttribute('aria-label', items.length === 1 ? `${locking ? 'Locking attribute mapped; security not verified' : 'Bicycle parking'}: ${items[0].tags?.name || 'unnamed'}` : `${items.length} mapped ${locking ? 'locations with locking attributes; not independently verified' : 'bicycle parking locations'}`);
+      group.setAttribute('aria-label', items.length === 1 ? `${locking ? 'Rack/stand/locker type mapped; check onsite' : 'Bicycle parking'}: ${items[0].tags?.name || 'unnamed'}` : `${items.length} mapped ${locking ? 'rack/stand/locker locations; check onsite' : 'bicycle parking locations'}`);
       const circle = document.createElementNS(NS, 'circle');
       circle.setAttribute('r', items.length > 1 ? '10' : '7');
       circle.setAttribute('fill', '#07130f');
