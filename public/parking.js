@@ -30,7 +30,7 @@
   const esc = (value) => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const tagsFor = (item) => item.tags || {};
   const kind = (item) => String(tagsFor(item).bicycle_parking || 'unspecified').toLowerCase();
-  const lockingMapped = (item) => kind(item) === 'lockers' || ['yes', 'designated'].includes(String(tagsFor(item).lockable || '').toLowerCase()) || String(tagsFor(item).secure || '').toLowerCase() === 'yes';
+  const lockingMapped = (item) => kind(item) === 'lockers' || ['yes', 'designated'].includes(String(tagsFor(item).lockable || '').toLowerCase());
   const matches = (item) => {
     if (filters.type !== 'all' && kind(item) !== filters.type) return false;
     if (filters.locking && !lockingMapped(item)) return false;
@@ -90,7 +90,7 @@
     const visible = visibleItems(), camera = getCamera(), cell = Math.max(24, 42 / Math.max(camera.k, 0.2));
     const bins = new Map();
     for (const item of visible) {
-      const [x, y] = item.xy, key = `${Math.floor(x / cell)}:${Math.floor(y / cell)}`;
+      const [x, y] = item.xy, key = `${Math.floor(x / cell)}:${Math.floor(y / cell)}:${lockingMapped(item) ? 'lockable' : 'parking'}`;
       if (!bins.has(key)) bins.set(key, []);
       bins.get(key).push(item);
     }
@@ -107,28 +107,30 @@
       group.setAttribute('transform', `translate(${x} ${y}) scale(${1 / camera.k})`);
       group.setAttribute('role', 'button');
       group.setAttribute('tabindex', '0');
-      group.setAttribute('aria-label', items.length === 1 ? `Mapped bicycle parking: ${items[0].tags?.name || 'unnamed'}` : `${items.length} mapped bicycle parking locations`);
+      const locking = items.every(lockingMapped);
+      const markerColor = locking ? '#fbbf24' : '#6ee7b7';
+      group.setAttribute('aria-label', items.length === 1 ? `${locking ? 'Locking attribute mapped; security not verified' : 'Bicycle parking'}: ${items[0].tags?.name || 'unnamed'}` : `${items.length} mapped ${locking ? 'locations with locking attributes; not independently verified' : 'bicycle parking locations'}`);
       const circle = document.createElementNS(NS, 'circle');
       circle.setAttribute('r', items.length > 1 ? '10' : '7');
       circle.setAttribute('fill', '#07130f');
-      circle.setAttribute('stroke', '#6ee7b7');
+      circle.setAttribute('stroke', markerColor);
       circle.setAttribute('stroke-width', '2');
       group.append(circle);
       if (items.length > 1) {
         const text = document.createElementNS(NS, 'text');
-        text.textContent = String(items.length);
+        text.textContent = `${locking ? 'L' : 'P'}${items.length}`;
         text.setAttribute('text-anchor', 'middle');
         text.setAttribute('y', '3');
-        text.setAttribute('fill', '#d1fae5');
-        text.setAttribute('font-size', '8');
+        text.setAttribute('fill', markerColor);
+        text.setAttribute('font-size', '7');
         text.setAttribute('font-weight', '700');
         group.append(text);
       } else {
         const text = document.createElementNS(NS, 'text');
-        text.textContent = 'P';
+        text.textContent = locking ? 'L' : 'P';
         text.setAttribute('text-anchor', 'middle');
         text.setAttribute('y', '2.7');
-        text.setAttribute('fill', '#6ee7b7');
+        text.setAttribute('fill', markerColor);
         text.setAttribute('font-size', '7');
         text.setAttribute('font-weight', '800');
         group.append(text);

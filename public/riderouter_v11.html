@@ -291,6 +291,7 @@ button{cursor:pointer;font:inherit;color:inherit}
               <span class="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md bg-emerald-400/15 text-emerald-300" id="insightIcon"></span>
               <span class="min-w-0 flex-1"><span class="eyebrow block">Joe insight</span><span id="insightText" class="mt-0.5 block text-[12.5px] leading-snug text-slate-200"></span></span>
             </button>
+            <button id="savedRoutesBtn" class="btn-ghost mt-2 w-full justify-start" data-act="savedRoutes">Saved routes · this device only</button>
           </div>
 
           <div class="pointer-events-none absolute bottom-1 right-2 z-10 rounded bg-white/85 px-1.5 text-[10px] text-slate-700">© OpenStreetMap contributors</div><div id="mapCtl" class="absolute right-3 top-[19rem] z-20 flex flex-col gap-2 lg:top-3">
@@ -300,6 +301,7 @@ button{cursor:pointer;font:inherit;color:inherit}
             <button class="icon-btn glass" data-act="locate" aria-label="Center on my location"></button>
           </div>
           <div id="mapHint" class="pointer-events-none absolute left-1/2 top-[9.4rem] z-10 hidden -translate-x-1/2 rounded-full border border-slate-700 bg-slate-950/70 px-3 py-1 text-[11px] text-slate-300 backdrop-blur lg:bottom-3 lg:top-auto lg:block">Tap anywhere in Bangkok to drop a destination pin</div>
+          <div class="pointer-events-none absolute bottom-9 left-2 z-10 max-w-[calc(100%-4rem)] rounded-lg border border-slate-700 bg-slate-950/90 px-2 py-1.5 text-[10px] leading-relaxed text-slate-200" role="group" aria-label="Map marker legend"><span class="font-bold text-orange-300">C</span> Cafe · not bike-verified · <span class="font-bold text-emerald-300">B</span> Bike shop/rental · <span class="font-bold text-emerald-200">P</span> Bicycle parking · <span class="font-bold text-amber-300">L</span> Locking attribute mapped, not verified</div>
 
           <!-- ride HUD -->
           <div id="hud" hidden class="pointer-events-none absolute inset-0 z-30">
@@ -873,7 +875,7 @@ function routeCard(r,pick){if(r.pending)return pendingCard(r);
    <div class="grid grid-cols-[1.1fr_1.2fr_.8fr] gap-3 px-4 pt-3">${stat('Distance',r.km.toFixed(1),'km')}${stat('Est. time',r.mins,'mins')}<div class="min-w-0"><div class="eyebrow">Gain</div><div class="num mt-0.5 text-[38px] font-bold leading-none text-white">${r.gain==null?'–':'+'+r.gain}<span class="ml-0.5 text-[15px] font-semibold text-slate-400">m</span></div></div></div>
    <div class="px-4 pt-2"><div class="eyebrow mb-0.5 flex items-center gap-1.5">${ic('mountain','h-3 w-3')}Elevation trend</div>${elevSVG(r)}</div>
    <div class="card-extra px-4 pb-1 pt-2">${extra}${r.id==='safest'||r.id==='balanced'?roadsPanel(r):''}<button data-tab="info" class="mt-2.5 text-[11.5px] font-bold text-emerald-300 underline underline-offset-2">How are routes compared?</button></div>
-   <div class="flex items-center gap-2 p-4"><button class="btn-neon !py-2.5" data-act="start" data-id="${r.id}">${ic('bike','h-4 w-4')}Start ride</button><button class="btn-ghost shrink-0 !py-2.5" data-act="pick" data-id="${r.id}" aria-label="Show ${r.name} on map">${ic('map','h-4 w-4')}</button></div>
+   <div class="flex items-center gap-2 p-4"><button class="btn-neon !py-2.5" data-act="start" data-id="${r.id}">${ic('bike','h-4 w-4')}Start ride</button><button class="btn-ghost shrink-0 !px-2.5 !py-2.5" data-act="pick" data-id="${r.id}" aria-label="Show ${r.name} on map">${ic('map','h-4 w-4')}</button><button class="btn-ghost shrink-0 !px-2.5 !py-2.5" data-act="saveRoute" data-id="${r.id}" aria-label="Save ${r.name} route on this device" ${r.real&&r.ll?.length>1?'':'disabled'}>Save</button><button class="btn-ghost shrink-0 !px-2.5 !py-2.5" data-act="exportGpx" data-id="${r.id}" aria-label="Download ${r.name} as GPX" ${r.real&&r.ll?.length>1?'':'disabled'}>GPX</button></div>
   </article>`;
 }
 function pendingCard(r){const c=r.hex;return `<article class="gl-card static w-[88%] shrink-0 rounded-xl border border-slate-800 sm:w-[23rem] lg:w-full" style="--c:${c}"><div class="p-4"><span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-bold tracking-wide" style="color:${c};border-color:${c}66;background:${c}14">${ic(r.icon,'h-3.5 w-3.5')}${r.name}</span><h3 class="font-display mt-3 text-[24px] font-semibold leading-tight">Scanning every road</h3><p class="mt-1.5 text-[12.5px] leading-snug text-slate-400"><span class="dots"><i></i><i></i><i></i></span><span id="roadProg">Fastest and Scenic are ready; the full OSM scan is checking every road in the route corridor.</span></p></div></article>`}
@@ -1694,7 +1696,7 @@ let cityAlerts=[],shopPing=null;
 function cityPinSvg(){let h='';
   cityAlerts.forEach((a,ai)=>{if(!Number.isFinite(a.latitude)||!Number.isFinite(a.longitude))return;const[x,y]=proj(a.latitude,a.longitude),st=ALERT_STYLE[a.alert_type]||ALERT_STYLE.other;
     h+=`<g class="mk" data-ai="${ai}" data-x="${x.toFixed(1)}" data-y="${y.toFixed(1)}"><circle r="12" fill="${st[0]}" opacity=".3" class="pulse"/><circle r="7.5" fill="#060a10" stroke="${st[0]}" stroke-width="2"/><text y="2.8" text-anchor="middle" font-size="8" font-weight="700" fill="${st[0]}">${st[1]}</text></g>`});
-  SHOP_PINS.forEach(s=>{h+=`<g class="mk" data-x="${s.xy[0].toFixed(1)}" data-y="${s.xy[1].toFixed(1)}"><circle r="12" fill="#34d399" opacity=".3" class="pulse"/><circle r="7.5" fill="#060a10" stroke="#34d399" stroke-width="2"/><text y="2.8" text-anchor="middle" font-size="8" font-weight="700" fill="#34d399">S</text></g>`});
+  SHOP_PINS.forEach(s=>{const cafe=s.listingType==='OpenStreetMap cafe',label=cafe?'C':'B',color=cafe?'#fb923c':'#34d399';h+=`<g class="mk" data-x="${s.xy[0].toFixed(1)}" data-y="${s.xy[1].toFixed(1)}"><circle r="12" fill="${color}" opacity=".3" class="pulse"/><circle r="7.5" fill="#060a10" stroke="${color}" stroke-width="2"/><text y="2.8" text-anchor="middle" font-size="8" font-weight="700" fill="${color}">${label}</text></g>`});
   return h}
 async function refreshCityAlerts(){try{const r=await fetch(SBFN+'/city-alerts',{headers:{apikey:SBKEY}});if(!r.ok)return;const j=await r.json();if(Array.isArray(j.alerts)){cityAlerts=j.alerts;drawRoutes();if(EXTRA.me)proximityCheck(EXTRA.me.xy[0],EXTRA.me.xy[1]);routePassCheck()}}catch(e){}}
 window.__rrRefreshAlerts=refreshCityAlerts;
@@ -1707,7 +1709,7 @@ function alertNotify(a){showBanner(a.title,a.place_text||'','alert',a);sfx.warn(
 function routePassCheck(){if(!ride)return;const r=ride.r;if(!r.ll||r.ll.length<2)return;cityAlerts.forEach(a=>{if(pingedAlerts.has(a.id)||!Number.isFinite(a.latitude))return;for(let i=1;i<r.ll.length;i+=8){if(hav(r.ll[i],[a.latitude,a.longitude])<200){pingedAlerts.add(a.id);alertNotify(a);break}}})}
 function proximityCheck(x,y){const now=Date.now(),[la,ln]=unproj(x,y);let shop=null,sd=300;
   SHOP_PINS.forEach(s=>{const d=hav([la,ln],[s.lat,s.lng]);if(d<sd){sd=d;shop=s}});
-  if(shop&&(!shopPing||shopPing.id!==shop.id||now-shopPing.at>180000)){shopPing={id:shop.id,at:now};showBanner(`Visit ${shop.n}`,shop.address,'shop',shop);sfx.ping();Voice.say(state.lang==='th'?`ร้านจักรยานใกล้เส้นทาง ${shop.th||shop.n}`:`${shop.verified?'Verified bike shop or café':'OpenStreetMap bike listing'} ahead: ${shop.n}.`);return}
+  if(shop&&(!shopPing||shopPing.id!==shop.id||now-shopPing.at>180000)){const cafe=shop.listingType==='OpenStreetMap cafe';shopPing={id:shop.id,at:now};showBanner(`${cafe?'Cafe':'Bike shop/rental'} · ${shop.n}`,shop.address,'shop',shop);sfx.ping();Voice.say(state.lang==='th'?`${cafe?'ร้านกาแฟ':'ร้านจักรยาน'} ใกล้เส้นทาง ${shop.th||shop.n}`:`${cafe?'Cafe':shop.verified?'Bike shop':'OpenStreetMap bicycle shop/rental'} ahead: ${shop.n}.`);return}
   let hit=null,hd=250;cityAlerts.forEach(a=>{if(!Number.isFinite(a.latitude))return;const d=hav([la,ln],[a.latitude,a.longitude]);if(d<hd){hd=d;hit=a}});
   if(hit&&!pingedAlerts.has(hit.id)){pingedAlerts.add(hit.id);alertNotify(hit)}}
 const MARKS=$('#marks');if(MARKS)MARKS.addEventListener('pointerover',e=>{const g=e.target.closest?e.target.closest('g.mk'):null;if(!g||g.dataset.ai==null)return;const a=cityAlerts[+g.dataset.ai];if(a)toast(a.title+(a.place_text?' — '+a.place_text:'')+(a.source_url?' · tap the pin for the news link':''),'info')});
@@ -1783,6 +1785,16 @@ function openScene(i){
   openModal(`<div class="relative aspect-[4/3] overflow-hidden rounded-t-xl">${g.src?`<img src="${g.src}" alt="${esc(g.t)}" class="h-full w-full object-cover">`:scene(g.k)}<button class="icon-btn absolute right-3 top-3 !h-9 !w-9" style="background:rgba(6,10,16,.7)" data-act="closeModal" aria-label="Close">${ic('x','h-4 w-4')}</button></div>
    <div class="p-4"><div class="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-300">${ic('check','h-3.5 w-3.5')}Illustrative preview · demo</div><h3 class="font-display mt-1 text-2xl font-semibold">${esc(g.t)}</h3><p class="mt-1 text-[12.5px] leading-snug text-slate-400">Street-level preview for this stop on the Scenic Greenway. Tree canopy and the bike lane edge are visible from the saddle.</p></div>`);
 }
+const SAVED_ROUTE_BOUNDS={south:13.35,west:100.25,north:14.05,east:101.03};
+function validRouteGeometry(points){return Array.isArray(points)&&points.length>=2&&points.length<=10000&&points.every(point=>Array.isArray(point)&&point.length===2&&Number.isFinite(point[0])&&Number.isFinite(point[1])&&point[0]>=SAVED_ROUTE_BOUNDS.south&&point[0]<=SAVED_ROUTE_BOUNDS.north&&point[1]>=SAVED_ROUTE_BOUNDS.west&&point[1]<=SAVED_ROUTE_BOUNDS.east)}
+function readSavedRoutes(){const routes=store.get('savedRoutes',[]);return Array.isArray(routes)?routes.filter(route=>route&&typeof route.id==='string'&&route.id.length<=80&&typeof route.name==='string'&&route.name.length<=80&&Number.isFinite(route.km)&&route.km>0&&Number.isFinite(route.mins)&&route.mins>0&&validRouteGeometry(route.ll)).slice(0,10):[]}
+function writeSavedRoutes(routes){try{localStorage.setItem('gl_savedRoutes',JSON.stringify(routes));return true}catch(e){return false}}
+function confirmSaveRoute(id){const route=state.routes.find(item=>item.id===id);if(!route?.real||!validRouteGeometry(route.ll)){toast('Only a real, mapped route can be saved.','warn');return}openModal(`<div class="p-5"><div class="eyebrow">Private, local save</div><h3 class="font-display mt-1 text-[23px] font-bold">Save this route on this device?</h3><p class="mt-2 text-[12px] leading-relaxed text-slate-400">The Save action keeps this copy in your browser and does not upload or sync it. Live route planning still uses network map/router services. Anyone using this browser profile can view saved routes. GPX downloads also contain coordinates. Avoid saving routes that reveal private places.</p><div class="mt-4 flex gap-2"><button class="btn-ghost flex-1" data-act="closeModal">Cancel</button><button class="btn-neon flex-1" data-act="confirmSaveRoute" data-id="${esc(id)}">Save locally</button></div></div>`)}
+function saveRoute(id){const route=state.routes.find(item=>item.id===id);if(!route?.real||!validRouteGeometry(route.ll)){toast('Only a real, mapped route can be saved.','warn');return}const saved={id:`saved-${Date.now()}-${Math.random().toString(36).slice(2,8)}`,name:route.name,km:route.km,mins:route.mins,savedAt:Date.now(),ll:route.ll.map(([lat,lon])=>[Number(lat.toFixed(6)),Number(lon.toFixed(6))])};if(!writeSavedRoutes([saved,...readSavedRoutes()].slice(0,10))){toast('Could not save on this device. Check browser storage.','warn');return}toast('Route saved on this device only.','ok')}
+function xmlText(value){return String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[char]))}
+function exportRouteGpx(route){if(!route||!validRouteGeometry(route.ll)){toast('This saved route has invalid map geometry.','warn');return}const points=route.ll.map(([lat,lon])=>`<trkpt lat="${lat.toFixed(6)}" lon="${lon.toFixed(6)}"/>`).join(''),name=xmlText(`RideRouter · ${route.name||'Saved route'}`),gpx=`<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="RideRouter" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${name}</name><trkseg>${points}</trkseg></trk></gpx>`,url=URL.createObjectURL(new Blob([gpx],{type:'application/gpx+xml'})),link=document.createElement('a');link.href=url;link.download='riderouter-route.gpx';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+function openSavedRoutes(){const routes=readSavedRoutes();openModal(`<div class="p-5"><div class="eyebrow">Stored in this browser only</div><h3 class="font-display mt-1 text-[25px] font-bold">Saved routes</h3><p class="mt-2 text-[12px] leading-relaxed text-slate-400">Saved copies stay in this browser and are not synced. Saved GPX exports work offline; fresh route planning and OSM data need internet. GPX files contain precise coordinates; anyone using this browser profile can view saved routes. Delete entries here to remove local copies.</p><div class="mt-4 flex flex-col gap-2">${routes.length?routes.map(route=>`<div class="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3"><div class="min-w-0 flex-1"><b class="block truncate text-[13px]">${esc(route.name)}</b><span class="text-[11px] text-slate-400">${route.km.toFixed(1)} km · about ${route.mins} min</span></div><button class="btn-ghost !px-2.5 !py-2" data-act="exportSavedRoute" data-id="${esc(route.id)}">GPX</button><button class="btn-ghost !px-2.5 !py-2" data-act="deleteSavedRoute" data-id="${esc(route.id)}">Delete</button></div>`).join(''):'<p class="rounded-lg border border-slate-800 p-3 text-[12px] text-slate-400">No routes saved on this device yet.</p>'}</div><button class="btn-ghost mt-4 w-full" data-act="closeModal">Close</button></div>`)}
+function deleteSavedRoute(id){const routes=readSavedRoutes().filter(route=>route.id!==id);if(!writeSavedRoutes(routes)){toast('Could not update browser storage.','warn');return}openSavedRoutes();toast('Saved route removed from this device.','ok')}
 
 document.addEventListener('click',e=>{
   const T=e.target;
@@ -1815,6 +1827,12 @@ document.addEventListener('click',e=>{
     case 'bannerX':{const b=$('#rrBanner');b&&b.remove()}break;case 'eyes':toggleDim();break;case 'phoneGo':phoneGo();break;
     case 'wake-allow':finishWakePrompt(true);break;case 'wake-skip':finishWakePrompt(false);break;
     case 'pick':selectRoute(id);fitView(state.routes.find(r=>r.id===id).pts,700);break;
+    case 'saveRoute':confirmSaveRoute(id);break;
+    case 'confirmSaveRoute':closeModal();saveRoute(id);break;
+    case 'exportGpx':exportRouteGpx(state.routes.find(route=>route.id===id));break;
+    case 'savedRoutes':openSavedRoutes();break;
+    case 'exportSavedRoute':exportRouteGpx(readSavedRoutes().find(route=>route.id===id));break;
+    case 'deleteSavedRoute':deleteSavedRoute(id);break;
     case 'scene':openScene(+a.dataset.i);sfx.tap();break;
     case 'zin':zoomCenter(1.5);break;
     case 'zout':zoomCenter(1/1.5);break;
@@ -1873,6 +1891,8 @@ function init(){document.body.classList.add('map-screen');document.body.classLis
   $('#joePopIcon').innerHTML=ic('bot','h-5 w-5');$('#joePopSend').innerHTML=ic('send','h-4 w-4');
   setTimeout(showJoePopup,4000);
 }
+window.addEventListener('offline',()=>toast('Offline: live routing and map data need internet. Saved GPX routes remain available on this device.','warn'));
+window.addEventListener('online',()=>toast('Connection restored. Retry route loading when ready.','ok'));
 init();locateMe(false);loadReal(true);
 })();
 </script>
@@ -1955,4 +1975,6 @@ init();locateMe(false);loadReal(true);
   });
   migrateQueuedReports();loadReports();
 })();
-</script></body></html>
+</script>
+<script>if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{});</script>
+</body></html>
