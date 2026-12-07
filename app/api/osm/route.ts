@@ -35,12 +35,27 @@ const ROAD_TAGS = [
   "smoothness",
   "tracktype",
   "lit",
+  "layer",
+  "tunnel",
+  "crossing",
+  "crossing:signals",
+  "crossing:markings",
+  "crossing:island",
+  "crossing_ref",
+  "traffic_calming",
+  "barrier",
+  "kerb",
+  "tactile_paving",
+  "button_operated",
+  "highway",
 ]
 const BANGKOK = { south: 13.35, west: 100.25, north: 14.05, east: 101.03 }
 
 type OverpassElement = {
   type?: string
   id?: number
+  lat?: number
+  lon?: number
   nodes?: number[]
   tags?: Record<string, unknown>
   geometry?: Array<{ lat?: number; lon?: number }>
@@ -134,28 +149,32 @@ export async function GET(request: Request) {
   }
 
   const bbox = [south, west, north, east].map((value) => value.toFixed(5)).join(",")
-  const query = `[out:json][timeout:5];way["highway"]["highway"!~"^(steps|corridor|platform|proposed|construction|elevator|raceway|bus_guideway|bridleway)$"](${bbox});out tags geom qt;`
+  const query = `[out:json][timeout:5];(way["highway"]["highway"!~"^(steps|corridor|platform|proposed|construction|elevator|raceway|bus_guideway|bridleway)$"](${bbox});node["highway"~"^(crossing|traffic_signals|stop|give_way)$"](${bbox}););out tags geom qt;`
   try {
     const payload = await fetchOverpass(query)
     const elements = payload.elements
-      .filter(
-        (element) =>
-          element.type === "way" && element.geometry?.length && element.geometry.length > 1
+      .filter((element) =>
+        element.type === "node"
+          ? typeof element.lat === "number" && Number.isFinite(element.lat) && typeof element.lon === "number" && Number.isFinite(element.lon)
+          : element.type === "way" && element.geometry?.length && element.geometry.length > 1
       )
       .slice(0, 12000)
-      .map((element) => ({
-        id: element.id,
-        tags: selectRoadTags(element.tags),
-        geometry: (element.geometry ?? [])
-          .filter(
-            (point): point is { lat: number; lon: number } =>
-              typeof point.lat === "number" &&
-              Number.isFinite(point.lat) &&
-              typeof point.lon === "number" &&
-              Number.isFinite(point.lon)
-          )
-          .map((point) => ({ lat: point.lat, lon: point.lon })),
-      }))
+      .map((element) => element.type === "node"
+        ? { type: "node", id: element.id, lat: element.lat, lon: element.lon, tags: selectRoadTags(element.tags) }
+        : {
+            type: "way",
+            id: element.id,
+            tags: selectRoadTags(element.tags),
+            geometry: (element.geometry ?? [])
+              .filter(
+                (point): point is { lat: number; lon: number } =>
+                  typeof point.lat === "number" &&
+                  Number.isFinite(point.lat) &&
+                  typeof point.lon === "number" &&
+                  Number.isFinite(point.lon)
+              )
+              .map((point) => ({ lat: point.lat, lon: point.lon })),
+          })
 
     return NextResponse.json(
       { elements },
@@ -210,7 +229,7 @@ export async function POST(request: Request) {
   }
 
   const bbox = [south, west, north, east].map((value) => value.toFixed(5)).join(",")
-  const query = `[out:json][timeout:25];node(id:${nodes.join(",")})->.route_nodes;way(bn.route_nodes)["highway"]["highway"!~"^(steps|corridor|platform|proposed|construction|elevator|raceway|bus_guideway|bridleway)$"](${bbox});out body;`
+  const query = `[out:json][timeout:25];node(id:${nodes.join(",")})->.route_nodes;.route_nodes out body;way(bn.route_nodes)["highway"]["highway"!~"^(steps|corridor|platform|proposed|construction|elevator|raceway|bus_guideway|bridleway)$"](${bbox});out body;`
   try {
     const payload = await fetchOverpass(query)
     const elements = payload.elements
@@ -220,8 +239,11 @@ export async function POST(request: Request) {
       )
       .slice(0, 12000)
       .map((element) => ({ type: "way", id: element.id, nodes: element.nodes, tags: selectRoadTags(element.tags) }))
+    const intersections = payload.elements
+      .filter((element) => element.type === "node" && typeof element.id === "number")
+      .map((element) => ({ id: element.id, tags: selectRoadTags(element.tags) }))
     return NextResponse.json(
-      { elements },
+      { elements, intersections },
       { headers: { "cache-control": "public, s-maxage=3600, stale-while-revalidate=86400" } }
     )
   } catch {
