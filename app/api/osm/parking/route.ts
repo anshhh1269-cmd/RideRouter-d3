@@ -28,8 +28,10 @@ async function fetchParking() {
   const bbox = [BOUNDS.south, BOUNDS.west, BOUNDS.north, BOUNDS.east].join(",")
   const query = `[out:json][timeout:20];(node["amenity"="bicycle_parking"](${bbox});way["amenity"="bicycle_parking"](${bbox});relation["amenity"="bicycle_parking"](${bbox});node["bicycle_parking"](${bbox});way["bicycle_parking"](${bbox});relation["bicycle_parking"](${bbox}););out center tags qt;`
   const controllers: AbortController[] = []
+  let winnerChosen = false
   const attempts = MIRRORS.map(async (endpoint, index) => {
     if (index) await new Promise((resolve) => setTimeout(resolve, index * 120))
+    if (winnerChosen) throw new Error("Another OSM mirror responded first")
     const controller = new AbortController()
     controllers.push(controller)
     const timeout = setTimeout(() => controller.abort(), 12000)
@@ -48,6 +50,7 @@ async function fetchParking() {
       if (!response.ok) throw new Error(`OSM returned ${response.status}`)
       const json = await response.json()
       if (!Array.isArray(json?.elements)) throw new Error("Invalid OSM response")
+      winnerChosen = true
       return json.elements as Element[]
     } finally {
       clearTimeout(timeout)
