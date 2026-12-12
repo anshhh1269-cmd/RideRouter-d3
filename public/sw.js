@@ -1,4 +1,4 @@
-const CACHE_NAME = 'riderouter-shell-v2'
+const CACHE_NAME = 'riderouter-shell-v3'
 const SHELL_FILES = [
   '/',
   '/riderouter_v11.html',

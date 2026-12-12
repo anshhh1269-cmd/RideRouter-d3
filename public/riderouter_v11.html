@@ -1791,6 +1791,7 @@ async function loadReal(fit){
         }
       }
     }
+    }
   catch(e){if(tok===lrTok){console.error(e);const m=location.protocol==='file:'?'You opened the file directly. Use your https link for the real map.':'Could not load routes. Step: '+lrStep+' ('+((e&&e.message)||'blocked or timed out')+').';state.loading='';state.fail=m;renderCards();showErr(m)}}}
 function showErr(m){const e=$('#err');e.hidden=false;e.innerHTML=`<div class="flex items-start gap-2 p-2.5 text-[12px] leading-snug text-rose-200">${ic('alert','mt-0.5 h-4 w-4')}<span class="flex-1">${esc(m)}</span><button class="btn-ghost !py-1" data-act="retry">Retry</button></div>`}
 function roadsPanel(r){
