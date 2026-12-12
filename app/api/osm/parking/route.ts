@@ -26,7 +26,7 @@ type Element = {
 
 async function fetchParking() {
   const bbox = [BOUNDS.south, BOUNDS.west, BOUNDS.north, BOUNDS.east].join(",")
-  const query = `[out:json][timeout:20];(node["amenity"="bicycle_parking"](${bbox});way["amenity"="bicycle_parking"](${bbox});relation["amenity"="bicycle_parking"](${bbox});node["bicycle_parking"](${bbox});way["bicycle_parking"](${bbox});relation["bicycle_parking"](${bbox}););out center tags qt;`
+  const query = `[out:json][timeout:20];(node[\"amenity\"=\"bicycle_parking\"](${bbox});way[\"amenity\"=\"bicycle_parking\"](${bbox});relation[\"amenity\"=\"bicycle_parking\"](${bbox});node[\"bicycle_parking\"](${bbox});way[\"bicycle_parking\"](${bbox});relation[\"bicycle_parking\"](${bbox}););out center tags qt;`
   const controllers: AbortController[] = []
   let winnerChosen = false
   const attempts = MIRRORS.map(async (endpoint, index) => {
@@ -66,9 +66,17 @@ async function fetchParking() {
   }
 }
 
+function isULock(tags: Record<string, string>) {
+  const stand = String(tags["bicycle_parking:stand_type"] || "").toLowerCase()
+  if (/u.?shaped|inverted.?u|u-rack/.test(stand)) return true
+  if (tags.lockable === "yes" || tags.secure === "yes") return true
+  return false
+}
+
 export async function GET() {
   try {
     const elements = await fetchParking()
+    const seen = new Set<string>()
     const features = elements.flatMap((element) => {
       const lat = element.lat ?? element.center?.lat
       const lon = element.lon ?? element.center?.lon
@@ -81,7 +89,11 @@ export async function GET() {
         Object.entries(element.tags ?? {}).filter(
           ([key, value]) => TAGS.includes(key) && typeof value === "string" && value.length <= 200
         )
-      )
+      ) as Record<string, string>
+      if (!isULock(tags)) return []
+      const key = `${(tags.name || tags["name:en"] || "").toLowerCase()}|${lat!.toFixed(4)}|${lon!.toFixed(4)}`
+      if (seen.has(key)) return []
+      seen.add(key)
       return [{ id: `${element.type}/${element.id}`, lat, lon, tags }]
     })
 

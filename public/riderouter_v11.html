@@ -301,7 +301,7 @@ button{cursor:pointer;font:inherit;color:inherit}
             <button class="icon-btn glass" data-act="locate" aria-label="Center on my location"></button>
           </div>
           <div id="mapHint" class="pointer-events-none absolute left-1/2 top-[9.4rem] z-10 hidden -translate-x-1/2 rounded-full border border-slate-700 bg-slate-950/70 px-3 py-1 text-[11px] text-slate-300 backdrop-blur lg:bottom-3 lg:top-auto lg:block">Tap anywhere in Bangkok to drop a destination pin</div>
-          <div class="pointer-events-none absolute bottom-9 left-2 z-10 max-w-[calc(100%-4rem)] rounded-lg border border-slate-700 bg-slate-950/90 px-2 py-1.5 text-[10px] leading-relaxed text-slate-200" role="group" aria-label="Map marker legend"><span class="font-bold text-orange-300">C</span> Cafe · cycling fit/deals unverified · <span class="font-bold text-emerald-300">B</span> Bike shop/rental · <span class="font-bold text-emerald-200">P</span> Bicycle parking · <span class="font-bold text-amber-300">L</span> Rack/stand/locker type mapped; check onsite</div>
+          <div class="pointer-events-none absolute bottom-9 left-2 z-10 max-w-[calc(100%-4rem)] rounded-lg border border-slate-700 bg-slate-950/90 px-2 py-1.5 text-[10px] leading-relaxed text-slate-200" role="group" aria-label="Map marker legend"><span class="font-bold text-orange-300">C</span> Cafe · cycling fit/deals unverified · <span class="font-bold text-emerald-300">B</span> Bike shop/rental · <span class="font-bold text-amber-300">L</span> U-lock location mapped; check onsite</div>
 
           <!-- ride HUD -->
           <div id="hud" hidden class="pointer-events-none absolute inset-0 z-30">
@@ -1665,7 +1665,24 @@ async function loadReal(fit){
     state.noAnim=true;renderCards();drawRoutes();state.noAnim=false;typeInsight();
     if(idx>0)elevInto(safe,all[idx]);if(bal)elevInto(bal,all[bi]);if(fit&&idx>1)fitView(allPts(),700);
     if(!ann)toast('Routes loaded, but the complete road scan failed: '+osmErr,'warn');
-    else toast(idx===0?'No lower-stress candidate outranked Fastest in this comparison':`Compared ${ann.tiles.ways.toLocaleString()} OpenStreetMap roads`,'ok')}
+    else toast(idx===0?'No lower-stress candidate outranked Fastest in this comparison':`Compared ${ann.tiles.ways.toLocaleString()} OpenStreetMap roads`,'ok');
+    // Show closest U-lock for this route
+    if(window.__rrParkingFeatures && window.__rrParkingFeatures.length){
+      const routePts = state.routes.find(r=>r.id===state.active)?.ll || [];
+      if(routePts.length){
+        let best=null,bd=1e9;
+        window.__rrParkingFeatures.forEach(f=>{
+          for(let i=0;i<routePts.length;i+=4){
+            const d=hav(routePts[i],[f.lat,f.lon]);
+            if(d<bd){bd=d;best=f}
+          }
+        });
+        if(best && bd<2000){
+          const name=best.tags?.name||best.tags?.['name:en']||'U-lock';
+          openModal(`<div class="p-5"><div class="eyebrow">Closest U-lock for your route</div><h3 class="font-display mt-1 text-[22px] font-bold leading-tight">${esc(name)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">This is the nearest mapped U-lock to your route, about ${Math.round(bd)} m away. OSM data is not independently verified — check the stand on site before locking.</p><div class="mt-4 grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Close</button><button class="btn-neon" data-act="parking-route-here" data-lat="${best.lat}" data-lng="${best.lon}">Route here</button></div></div>`);
+        }
+      }
+    }
   catch(e){if(tok===lrTok){console.error(e);const m=location.protocol==='file:'?'You opened the file directly. Use your https link for the real map.':'Could not load routes. Step: '+lrStep+' ('+((e&&e.message)||'blocked or timed out')+').';state.loading='';state.fail=m;renderCards();showErr(m)}}}
 function showErr(m){const e=$('#err');e.hidden=false;e.innerHTML=`<div class="flex items-start gap-2 p-2.5 text-[12px] leading-snug text-rose-200">${ic('alert','mt-0.5 h-4 w-4')}<span class="flex-1">${esc(m)}</span><button class="btn-ghost !py-1" data-act="retry">Retry</button></div>`}
 function roadsPanel(r){
@@ -1688,16 +1705,15 @@ function safeBadges(r){if(!r.real)return safeBadge('alert','Demo geometry: no re
 /* Keep the known pickup listing and add only explicit OSM bike shops/rentals.
    A missing storefront image does not prove that a business is closed. */
 const SHOP_PINS=[PICKUP_SHOP];
-function appendOsmListings(elements,category){const seen=new Set(SHOP_PINS.map(s=>s.n.toLowerCase()+'|'+s.lat.toFixed(3)+'|'+s.lng.toFixed(3))),maximum=15;let count=category==='cafe'?SHOP_PINS.filter(s=>s.listingType==='OpenStreetMap cafe').length:SHOP_PINS.filter(s=>s.id===PICKUP_SHOP.id||(s.listingType&&s.listingType!=='OpenStreetMap cafe')).length;(elements||[]).forEach(e=>{if(count>=maximum)return;const t=e.tags||{},lat=Number(e.lat??e.center?.lat),lng=Number(e.lon??e.center?.lon??e.center?.lng),n=t.name||t['name:en'];if(!n||!Number.isFinite(lat)||!Number.isFinite(lng)||lat<13.45||lat>14||lng<100.3||lng>100.98)return;const key=n.toLowerCase()+'|'+lat.toFixed(3)+'|'+lng.toFixed(3);if(seen.has(key))return;seen.add(key);const address=[t['addr:housenumber'],t['addr:street'],t['addr:district']||t['addr:suburb']].filter(Boolean).join(' '),listingType=category==='cafe'?'OpenStreetMap cafe':t.amenity==='bicycle_rental'?'OpenStreetMap bike rental':t['service:bicycle:repair']==='yes'?'OpenStreetMap bicycle repair':'OpenStreetMap bicycle shop';SHOP_PINS.push({id:'osm_'+category+'_'+hash(key),n,th:n,lat,lng,address:address||'Bangkok · OpenStreetMap listing',xy:proj(lat,lng),t:'shop',verified:false,listingType,openingHours:t.opening_hours||'',photo:t.image||''});count++})}
-async function loadBikeCafePins(){try{const j=await jf('/api/osm/listings?kind=cafe',{headers:{accept:'application/json'}},9000);appendOsmListings(j.elements,'cafe');drawRoutes()}catch(e){}}
-async function loadOsmBikePins(){try{const j=await jf('/api/osm/listings?kind=shop',{headers:{accept:'application/json'}},9000);appendOsmListings(j.elements,'shop');drawRoutes()}catch(e){}}
+function appendOsmListings(elements){const seen=new Set(SHOP_PINS.map(s=>s.n.toLowerCase()+'|'+s.lat.toFixed(3)+'|'+s.lng.toFixed(3))),maximum=20;let count=SHOP_PINS.length-1;(elements||[]).forEach(e=>{if(count>=maximum)return;const t=e.tags||{},lat=Number(e.lat??e.center?.lat),lng=Number(e.lon??e.center?.lon??e.center?.lng),n=t.name||t['name:en'];if(!n||!Number.isFinite(lat)||!Number.isFinite(lng)||lat<13.45||lat>14||lng<100.3||lng>100.98)return;const key=n.toLowerCase()+'|'+lat.toFixed(3)+'|'+lng.toFixed(3);if(seen.has(key))return;seen.add(key);const address=[t['addr:housenumber'],t['addr:street'],t['addr:district']||t['addr:suburb']].filter(Boolean).join(' '),listingType=t.amenity==='bicycle_rental'?'OpenStreetMap bike rental':t['service:bicycle:repair']==='yes'?'OpenStreetMap bicycle repair':t.shop==='bicycle'||t.craft==='bicycle'?'OpenStreetMap bicycle shop':'OpenStreetMap bike cafe';SHOP_PINS.push({id:'osm_'+hash(key),n,th:n,lat,lng,address:address||'Bangkok · OpenStreetMap listing',xy:proj(lat,lng),t:'shop',verified:false,listingType,openingHours:t.opening_hours||''});count++})}
+async function loadBikeCafePins(){try{const j=await jf('/api/osm/listings?kind=all',{headers:{accept:'application/json'}},9000);appendOsmListings(j.elements);drawRoutes()}catch(e){}}
 const SBFN='https://mishbgyzhswkiccvwnpi.supabase.co/functions/v1',SBKEY='sb_publishable_jVpZFihicDaNDx1CPEQabA_ryiCqOq9';
 const ALERT_STYLE={accident:['#fb7185','!'],fire:['#f97316','F'],flood:['#38bdf8','W'],roadwork:['#fbbf24','R'],police:['#60a5fa','P'],traffic:['#fbbf24','T'],hazard:['#fb7185','!'],other:['#a78bfa','i']};
 let cityAlerts=[],shopPing=null;
 function cityPinSvg(){let h='';
   cityAlerts.forEach((a,ai)=>{if(!Number.isFinite(a.latitude)||!Number.isFinite(a.longitude))return;const[x,y]=proj(a.latitude,a.longitude),st=ALERT_STYLE[a.alert_type]||ALERT_STYLE.other;
     h+=`<g class="mk" data-ai="${ai}" data-x="${x.toFixed(1)}" data-y="${y.toFixed(1)}"><circle r="12" fill="${st[0]}" opacity=".3" class="pulse"/><circle r="7.5" fill="#060a10" stroke="${st[0]}" stroke-width="2"/><text y="2.8" text-anchor="middle" font-size="8" font-weight="700" fill="${st[0]}">${st[1]}</text></g>`});
-  SHOP_PINS.forEach(s=>{const cafe=s.listingType==='OpenStreetMap cafe',label=cafe?'C':'B',color=cafe?'#fb923c':'#34d399';h+=`<g class="mk" data-x="${s.xy[0].toFixed(1)}" data-y="${s.xy[1].toFixed(1)}"><circle r="12" fill="${color}" opacity=".3" class="pulse"/><circle r="7.5" fill="#060a10" stroke="${color}" stroke-width="2"/><text y="2.8" text-anchor="middle" font-size="8" font-weight="700" fill="${color}">${label}</text></g>`});
+  SHOP_PINS.forEach(s=>{const cafe=s.listingType==='OpenStreetMap bike cafe',label=cafe?'C':'B',color=cafe?'#fb923c':'#34d399';h+=`<g class="mk" data-x="${s.xy[0].toFixed(1)}" data-y="${s.xy[1].toFixed(1)}"><circle r="12" fill="${color}" opacity=".3" class="pulse"/><circle r="7.5" fill="#060a10" stroke="${color}" stroke-width="2"/><text y="2.8" text-anchor="middle" font-size="8" font-weight="700" fill="${color}">${label}</text></g>`});
   return h}
 async function refreshCityAlerts(){try{const r=await fetch(SBFN+'/city-alerts',{headers:{apikey:SBKEY}});if(!r.ok)return;const j=await r.json();if(Array.isArray(j.alerts)){cityAlerts=j.alerts;drawRoutes();if(EXTRA.me)proximityCheck(EXTRA.me.xy[0],EXTRA.me.xy[1]);routePassCheck()}}catch(e){}}
 window.__rrRefreshAlerts=refreshCityAlerts;
@@ -1718,8 +1734,8 @@ function pinHit(e){const r=viewRect(),wx=(e.clientX-r.left-cam.tx)/cam.k,wy=(e.c
   cityAlerts.forEach(a=>{if(!Number.isFinite(a.latitude))return;const[x,y]=proj(a.latitude,a.longitude),d=Math.hypot(x-wx,y-wy);if(d<bd){bd=d;best={type:'alert',a}}});
   if(!best)SHOP_PINS.forEach(s=>{const d=Math.hypot(s.xy[0]-wx,s.xy[1]-wy);if(d<bd){bd=d;best={type:'shop',s}}});
   if(!best)return false;
-  if(best.type==='shop'){const s=best.s,photo=typeof s.photo==='string'&&/^https?:\/\//i.test(s.photo)?s.photo:'';
-        openModal(`<div class="p-5"><div class="eyebrow">${s.verified?'Pickup shop':(s.listingType||'OpenStreetMap listing')}</div><h3 class="font-display mt-1 text-[24px] font-bold leading-tight">${esc(s.n)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${esc(s.address||'Bangkok')}</p><div class="mt-4 relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-slate-800/60">${photo?`<img src="${esc(photo)}" alt="Storefront of ${esc(s.n)}" class="absolute inset-0 h-full w-full object-cover" loading="lazy" onerror="this.remove();this.parentElement.querySelector('[data-no-photo]').hidden=false">`:''}<div data-no-photo ${photo?'hidden':''} class="flex flex-col items-center gap-2 text-center text-slate-400">${ic('shop','h-7 w-7')}<span class="text-[12px]">No storefront photo in this OSM listing</span></div></div><div class="mt-3 grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Close</button><button class="btn-neon" data-act="shopGo" data-id="${s.id}">Route here</button></div></div>`)}
+  if(best.type==='shop'){const s=best.s;
+        openModal(`<div class="p-5"><div class="eyebrow">${s.verified?'Pickup shop':(s.listingType||'OpenStreetMap listing')}</div><h3 class="font-display mt-1 text-[24px] font-bold leading-tight">${esc(s.n)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${esc(s.address||'Bangkok')}</p><div class="mt-3 grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Close</button><button class="btn-neon" data-act="shopGo" data-id="${s.id}">Route here</button></div></div>`)}
   else{const a=best.a,sourceLabel=a.source==='community'?'Community report · unverified':a.source==='news_feed'?'External feed · not independently verified':'Source unknown';openModal(`<div class="p-5"><div class="eyebrow">${sourceLabel} · ${esc(a.alert_type)}</div><h3 class="font-display mt-1 text-[22px] font-bold leading-tight">${esc(a.title)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${esc(a.place_text||'Location pinned on the map')}${a.note?' — '+esc(a.note):''}</p>${a.created_at?`<p class="mt-2 text-[11px] text-slate-500">Reported ${esc(new Date(a.created_at).toLocaleString())}${a.expires_at?` · expires ${esc(new Date(a.expires_at).toLocaleString())}`:''}</p>`:''}${a.source_url?`<a class="btn-ghost mt-4 flex w-full" href="${esc(a.source_url)}" target="_blank" rel="noopener">Read the latest news</a>`:''}<button class="btn-ghost mt-2 w-full" data-act="closeModal">Close</button></div>`)}
   return true}
 /* ---- start dialog + live mode ---- */
@@ -1824,6 +1840,7 @@ document.addEventListener('click',e=>{
   switch(act){
     case 'start':chooseMode(id);break;case 'go':if(a.dataset.mode==='live')openWakePrompt({type:'route',id,mode:'live'});else{closeModal();startRide(id,a.dataset.mode)}break;case 'retry':loadReal(true);break;case 'ask':askJoe();break;case 'status':speakRideStatus();sfx.tap();break;
     case 'shopGo':viewShopInRideRouter(id);break;
+    case 'parking-route-here':{const lat=+a.dataset.lat,lng=+a.dataset.lng;if(!navigator.geolocation){toast('No GPS available. Add a start location to route.','warn');break}navigator.geolocation.getCurrentPosition(pos=>{const from={id:'parking-route-start',n:'Your current location',th:'ตำแหน่งของคุณ',lat:pos.coords.latitude,lng:pos.coords.longitude,xy:proj(pos.coords.latitude,pos.coords.longitude),t:'pin'};const to={id:'parking-route-lock',n:'U-lock',lat,lng,xy:proj(lat,lng),t:'pin'};EXTRA[from.id]=from;EXTRA[to.id]=to;state.A=from.id;state.B=to.id;state.active='fastest';closeModal();setTab('map');populateSelects();replan(true);toast('Routing to U-lock','ok')},()=>toast('Could not get your location.','warn'),{enableHighAccuracy:true});break}
     case 'alertReroute':{const b=$('#rrBanner');b&&b.remove();const la=+a.dataset.lat,ln=+a.dataset.lng;if(ride)rerouteLive(ride,la,ln);else toast('Start a ride first, then reroute around the alert.','info')}break;
     case 'bannerX':{const b=$('#rrBanner');b&&b.remove()}break;case 'eyes':toggleDim();break;case 'phoneGo':phoneGo();break;
     case 'wake-allow':finishWakePrompt(true);break;case 'wake-skip':finishWakePrompt(false);break;
@@ -1884,7 +1901,7 @@ function init(){document.body.classList.add('map-screen');document.body.classLis
   const sc=state.routes.find(r=>r.id==='scenic');state.lastRide=compileRide(sc,1,sc.mins,true);
   state.A=null;state.B=null;state.routes=[];
   populateSelects();renderCards();drawRoutes();typeInsight();renderPost(false);renderCoins(false);updateCoinUI();renderVoiceUI();
-  refreshCityAlerts();loadOsmBikePins();loadBikeCafePins();setInterval(refreshCityAlerts,120000);
+  refreshCityAlerts();loadBikeCafePins();setInterval(refreshCityAlerts,120000);
   $('#sheetToggle').innerHTML=ic('down','h-3.5 w-3.5')+'Hide route details';
   const doFit=()=>{const r=viewRect();if(r.width>0&&needFit&&!mapHasLocation){fitView(allPts(),1);needFit=false;return true}return false};
   requestAnimationFrame(()=>{if(!doFit()){const ro=new ResizeObserver(()=>{if(doFit())ro.disconnect()});ro.observe(svg)}});
@@ -1936,10 +1953,12 @@ init();locateMe(false);loadReal(true);
     if(reportInFlight)return;
     reportInFlight=true;document.querySelectorAll('.report-choice').forEach(choice=>choice.disabled=true);
     try{
-      const drafts=JSON.parse(localStorage.getItem('rr_report_drafts')||'[]'),draft={report_type:button.dataset.reportType,note:$('reportNote').value.trim().slice(0,240),created_at:new Date().toISOString(),source:'local draft'};
-      localStorage.setItem('rr_report_drafts',JSON.stringify([...(Array.isArray(drafts)?drafts:[]),draft].slice(-20)));
-      $('reportNote').value='';reportStatus('Saved on this device only. It has not been shared; sign-in and moderation are needed for public reports.');
-    }catch(error){reportStatus('This device could not save the draft. Check storage settings and try again.')}
+      const draft={report_type:button.dataset.reportType,note:$('reportNote').value.trim().slice(0,240),created_at:new Date().toISOString(),source:'community'};
+      fetch(SB_URL+'/rest/v1/road_reports',{method:'POST',headers:sbHeaders,body:JSON.stringify(draft),signal:AbortSignal.timeout(8000)})
+        .then(r=>{if(!r.ok)throw new Error('report '+r.status);return r.json()})
+        .then(()=>{reportStatus('Report published to the community.');loadReports();})
+        .catch(()=>{reportStatus('Report could not be published right now. Check connection and try again.')});
+    }catch(error){reportStatus('This device could not save the report. Check storage settings and try again.')}
     finally{reportInFlight=false;document.querySelectorAll('.report-choice').forEach(choice=>choice.disabled=false)}
   }
   document.addEventListener('click',event=>{

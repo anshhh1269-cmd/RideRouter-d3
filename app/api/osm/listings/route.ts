@@ -26,12 +26,9 @@ type Element = {
 }
 type Listing = { type: string; id: number; lat: number; lon: number; tags: Record<string, string> }
 
-async function fetchListings(kind: "cafe" | "shop") {
+async function fetchListings() {
   const bbox = [BOUNDS.south, BOUNDS.west, BOUNDS.north, BOUNDS.east].join(",")
-  const selector = kind === "cafe"
-    ? `nwr["amenity"="cafe"](${bbox});`
-    : `(nwr["shop"="bicycle"](${bbox});nwr["amenity"="bicycle_rental"](${bbox});nwr["craft"="bicycle"](${bbox});nwr["service:bicycle:repair"~"^(yes|only)$"](${bbox}););`
-  const query = `[out:json][timeout:15];${selector}out center tags qt;`
+  const query = `[out:json][timeout:15];(nwr["amenity"="cafe"](${bbox});nwr["shop"="bicycle"](${bbox});nwr["amenity"="bicycle_rental"](${bbox});nwr["craft"="bicycle"](${bbox});nwr["service:bicycle:repair"~"^(yes|only)$"](${bbox}););out center tags qt;`
   const controllers: AbortController[] = []
   let winnerChosen = false
   const attempts = MIRRORS.map(async (endpoint, index) => {
@@ -46,7 +43,7 @@ async function fetchListings(kind: "cafe" | "shop") {
         headers: {
           accept: "application/json",
           "content-type": "application/x-www-form-urlencoded",
-          "user-agent": "RideRouter/1.0 (Bangkok cycling listings)",
+          "user-agent": "RideRouter/1.0 (Bangkok listings)",
         },
         body: `data=${encodeURIComponent(query)}`,
         cache: "no-store",
@@ -71,17 +68,33 @@ async function fetchListings(kind: "cafe" | "shop") {
   }
 }
 
-function relevance(tags: Record<string, string>, kind: "cafe" | "shop") {
-  const cyclingAccess = ["yes", "designated", "permissive"].includes(tags.bicycle)
-  const score = kind === "cafe"
-    ? (cyclingAccess ? 10 : 0) + (tags.bicycle_parking ? 8 : 0) + (tags.cycling === "yes" ? 8 : 0) + (tags.outdoor_seating === "yes" ? 1 : 0)
+function isBikeCafe(tags: Record<string, string>) {
+  return (
+    ["yes", "designated", "permissive"].includes(tags.bicycle) ||
+    (tags.bicycle_parking && tags.bicycle_parking !== "no") ||
+    tags.cycling === "yes"
+  )
+}
+
+function isBikeShop(tags: Record<string, string>) {
+  return (
+    tags.shop === "bicycle" ||
+    tags.amenity === "bicycle_rental" ||
+    tags.craft === "bicycle" ||
+    tags["service:bicycle:repair"] === "yes"
+  )
+}
+
+function relevance(tags: Record<string, string>) {
+  const score = isBikeCafe(tags)
+    ? (["yes", "designated", "permissive"].includes(tags.bicycle) ? 10 : 0) + (tags.bicycle_parking ? 8 : 0) + (tags.cycling === "yes" ? 8 : 0) + (tags.outdoor_seating === "yes" ? 1 : 0)
     : (tags.shop === "bicycle" ? 10 : 0) + (tags.amenity === "bicycle_rental" ? 8 : 0) +
       (tags.craft === "bicycle" ? 7 : 0) + (tags["service:bicycle:repair"] === "yes" ? 6 : 0)
   return score + (tags.opening_hours ? 2 : 0) + (tags.website ? 2 : 0) +
     (tags.brand || tags.operator ? 1 : 0) + (tags.wikidata || tags.wikipedia ? 1 : 0)
 }
 
-function citywideSelection(items: Listing[], kind: "cafe" | "shop") {
+function citywideSelection(items: Listing[]) {
   const cells = new Map<number, Listing[]>()
   for (const item of items) {
     const row = Math.min(2, Math.floor((item.lat - BOUNDS.south) / (BOUNDS.north - BOUNDS.south) * 3))
@@ -89,12 +102,12 @@ function citywideSelection(items: Listing[], kind: "cafe" | "shop") {
     const key = row * 5 + column
     cells.set(key, [...(cells.get(key) ?? []), item])
   }
-  cells.forEach((list) => list.sort((a, b) => relevance(b.tags, kind) - relevance(a.tags, kind)))
+  cells.forEach((list) => list.sort((a, b) => relevance(b.tags) - relevance(a.tags)))
   const selected: Listing[] = []
-  for (let rank = 0; selected.length < 15; rank++) {
+  for (let rank = 0; selected.length < 20; rank++) {
     let added = false
     for (const list of cells.values()) {
-      if (list[rank] && selected.length < 15) {
+      if (list[rank] && selected.length < 20) {
         selected.push(list[rank])
         added = true
       }
@@ -106,11 +119,10 @@ function citywideSelection(items: Listing[], kind: "cafe" | "shop") {
 
 export async function GET(request: Request) {
   const kind = new URL(request.url).searchParams.get("kind")
-  if (kind !== "cafe" && kind !== "shop")
-    return NextResponse.json({ error: "Unsupported listing type." }, { status: 400 })
+  if (kind && kind !== "all") return NextResponse.json({ error: "Unsupported listing type." }, { status: 400 })
 
   try {
-    const elements = await fetchListings(kind)
+    const elements = await fetchListings()
     const seen = new Set<string>()
     const listings = elements.flatMap((element): Listing[] => {
       const lat = element.lat ?? element.center?.lat
@@ -126,18 +138,17 @@ export async function GET(request: Request) {
         )
       ) as Record<string, string>
       if (!(tags.name || tags["name:en"])) return []
-      if (kind === "cafe" && !(
-        ["yes", "designated", "permissive"].includes(tags.bicycle) ||
-        (tags.bicycle_parking && tags.bicycle_parking !== "no") || tags.cycling === "yes"
-      )) return []
-      const key = `${(tags.name || tags["name:en"]).toLowerCase()}|${lat!.toFixed(4)}|${lon!.toFixed(4)}`
-      if (seen.has(key)) return []
-      seen.add(key)
-      return [{ type: element.type, id: element.id!, lat: lat!, lon: lon!, tags }]
+      if (isBikeCafe(tags) || isBikeShop(tags)) {
+        const key = `${(tags.name || tags["name:en"]).toLowerCase()}|${lat!.toFixed(4)}|${lon!.toFixed(4)}`
+        if (seen.has(key)) return []
+        seen.add(key)
+        return [{ type: element.type, id: element.id!, lat: lat!, lon: lon!, tags }]
+      }
+      return []
     })
-    const curated = citywideSelection(listings, kind)
+    const curated = citywideSelection(listings)
     return NextResponse.json(
-      { elements: curated, source: "OpenStreetMap", bounds: BOUNDS, maxPerCategory: 15 },
+      { elements: curated, source: "OpenStreetMap", bounds: BOUNDS, maxPerCategory: 20 },
       { headers: { "cache-control": "public, s-maxage=21600, stale-while-revalidate=86400" } }
     )
   } catch {

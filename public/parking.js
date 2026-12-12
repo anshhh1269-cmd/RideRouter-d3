@@ -8,16 +8,16 @@
   const LAT0 = 14, LNG0 = 100.3, PX = 40, KX = 108.1, KY = 110.57;
   const project = (lat, lon) => [(lon - LNG0) * KX * PX, (LAT0 - lat) * KY * PX];
   const features = [];
-  let layer, dialog, body, dataUnavailable = false, loading = true, filters = { show: true, type: 'all', locking: false }, renderTimer;
+  let layer, dialog, body, dataUnavailable = false, loading = true, renderTimer;
   let clusterLookup = [];
 
   const button = document.createElement('button');
   button.id = 'parkingMapBtn';
   button.type = 'button';
   button.className = 'icon-btn glass';
-  button.textContent = 'P';
-  button.setAttribute('aria-label', 'Bicycle parking map and filters');
-  button.title = 'Mapped bicycle parking';
+  button.textContent = 'L';
+  button.setAttribute('aria-label', 'U-lock locations map');
+  button.title = 'U-lock locations';
   mapCtl.prepend(button);
 
   dialog = document.createElement('dialog');
@@ -29,18 +29,10 @@
 
   const esc = (value) => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const tagsFor = (item) => item.tags || {};
-  const kind = (item) => String(tagsFor(item).bicycle_parking || 'unspecified').toLowerCase();
-  const rackKinds = ['stands', 'wide_stands', 'wall_loops', 'rack'];
   const uStandMapped = (item) => /u.?shaped|inverted.?u|u-rack/.test(String(tagsFor(item)['bicycle_parking:stand_type'] || '').toLowerCase());
-  const lockingMapped = (item) => kind(item) === 'lockers' || rackKinds.includes(kind(item)) || uStandMapped(item) || ['yes', 'designated'].includes(String(tagsFor(item).lockable || '').toLowerCase());
-  const matches = (item) => {
-    if (filters.type !== 'all' && kind(item) !== filters.type) return false;
-    if (filters.locking && !lockingMapped(item)) return false;
-    return true;
-  };
   const getCamera = () => {
     const value = document.getElementById('cam')?.getAttribute('transform') || '';
-    const match = value.match(/translate\(([-\d.]+)\s+([-\d.]+)\)\s+scale\(([-\d.]+)\)/);
+    const match = value.match(/translate\(([-\\d.]+)\\s+([-\\d.]+)\\)\\s+scale\\(([-\\d.]+)\\)/);
     return match ? { x: Number(match[1]), y: Number(match[2]), k: Number(match[3]) } : { x: 0, y: 0, k: 1 };
   };
   const visibleItems = () => {
@@ -49,7 +41,6 @@
     const left = -camera.x / camera.k, top = -camera.y / camera.k;
     const right = (rect.width - camera.x) / camera.k, bottom = (rect.height - camera.y) / camera.k;
     return features.filter(item => {
-      if (!matches(item)) return false;
       const [x, y] = item.xy;
       return x >= left && x <= right && y >= top && y <= bottom;
     });
@@ -57,26 +48,23 @@
   const detail = (label, value) => value == null || value === '' ? '' : `<div class="parking-detail"><strong>${esc(label)}</strong>${esc(value)}</div>`;
   const documentedStatus = (item) => {
     const t = tagsFor(item);
-    if (kind(item) === 'lockers') return 'Lockers mapped; independently verified security is not available.';
     if (uStandMapped(item)) return 'U-shaped stand is explicitly tagged in OSM; shape and condition are not verified.';
-    if (rackKinds.includes(kind(item))) return 'Rack/stand type mapped; check its shape and condition on site before relying on it.';
     if (t.lockable === 'yes' || t.secure === 'yes') return 'A locking/security attribute is mapped; this is not independently verified.';
-    if (t.supervised === 'yes' || t.surveillance === 'yes') return 'Supervision or surveillance is mapped; this is not independently verified.';
-    return 'Mapped bicycle parking. Locking and security details are not documented.';
+    return 'Mapped U-lock location. Locking and security details are not documented.';
   };
   const showFacility = (item) => {
     const t = tagsFor(item);
-    body.innerHTML = `<div class="parking-label">OpenStreetMap · mapped, not independently verified</div><h2 id="parkingTitle">${esc(t.name || t['name:en'] || 'Bicycle parking')}</h2><p>${esc(documentedStatus(item))}</p>${detail('Parking type', t.bicycle_parking || 'Not specified in OSM')}${detail('Stand type', t['bicycle_parking:stand_type'])}${detail('Capacity', t.capacity)}${detail('Covered', t.covered)}${detail('Locking facilities', kind(item) === 'lockers' ? 'Lockers mapped; security not independently verified' : uStandMapped(item) ? 'U-shaped stand tag mapped; verify onsite' : rackKinds.includes(kind(item)) ? 'Rack/stand type mapped; check onsite' : t.lockable || t.secure || 'Not documented')}${detail('Access', t.access)}${detail('Opening hours', t.opening_hours)}${detail('Fee', t.fee)}${detail('Last OSM check date', t.check_date || t['survey:date'])}${detail('Coordinates', `${item.lat.toFixed(5)}, ${item.lon.toFixed(5)}`)}${detail('Source', 'OpenStreetMap')}`;
+    const routeBtn = `<button class="btn-neon" data-act="parking-route-here" data-lat="${item.lat}" data-lng="${item.lon}">Route here</button>`;
+    body.innerHTML = `<div class="parking-label">OpenStreetMap · mapped, not independently verified</div><h2 id="parkingTitle">${esc(t.name || t['name:en'] || 'U-lock location')}</h2><p>${esc(documentedStatus(item))}</p>${detail('Parking type', t.bicycle_parking || 'Not specified in OSM')}${detail('Stand type', t['bicycle_parking:stand_type'])}${detail('Capacity', t.capacity)}${detail('Covered', t.covered)}${detail('Locking facilities', uStandMapped(item) ? 'U-shaped stand tag mapped; verify onsite' : t.lockable || t.secure || 'Not documented')}${detail('Access', t.access)}${detail('Opening hours', t.opening_hours)}${detail('Fee', t.fee)}${detail('Last OSM check date', t.check_date || t['survey:date'])}${detail('Coordinates', `${item.lat.toFixed(5)}, ${item.lon.toFixed(5)}`)}${detail('Source', 'OpenStreetMap')}<div class="mt-4 grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Close</button>${routeBtn}</div>`;
     dialog.showModal();
   };
   const showCluster = (items) => {
-    body.innerHTML = `<div class="parking-label">Mapped bicycle parking · OpenStreetMap</div><h2 id="parkingTitle">${items.length} nearby locations</h2><p>Zoom in to inspect individual mapped facilities. The pins are mapped locations, not verified security claims.</p>${items.slice(0, 8).map(item => `<div class="parking-detail"><strong>${esc(item.tags?.name || item.tags?.['name:en'] || 'Unnamed facility')}</strong>${esc(item.tags?.bicycle_parking || 'Parking type not specified')}</div>`).join('')}`;
+    body.innerHTML = `<div class="parking-label">Mapped U-lock locations · OpenStreetMap</div><h2 id="parkingTitle">${items.length} nearby locations</h2><p>Zoom in to inspect individual mapped facilities. The pins are mapped locations, not verified security claims.</p>${items.slice(0, 8).map(item => `<div class="parking-detail"><strong>${esc(item.tags?.name || item.tags?.['name:en'] || 'Unnamed facility')}</strong>${esc(item.tags?.bicycle_parking || 'Parking type not specified')}</div>`).join('')}`;
     dialog.showModal();
   };
   const showFilters = () => {
     const current = visibleItems().length;
-    const types = [...new Set(features.map(kind))].sort();
-    body.innerHTML = `<div class="parking-label">OpenStreetMap coverage · Bangkok</div><h2 id="parkingTitle">Bicycle parking</h2><p>Mapped locations are not a complete inventory of real-world facilities. OSM pins are not independent security verification.</p><div class="parking-detail"><strong>Mapped locations in RideRouter data</strong>${loading ? 'Loading…' : features.length}</div><div class="parking-detail"><strong>Matching locations in current map area</strong><span data-parking-visible>${loading ? '…' : current}</span></div><div class="parking-detail"><strong>Independently verified locations</strong>Not available · this app has no authenticated verification flow</div><label class="parking-row"><input id="parkingShowToggle" type="checkbox" ${filters.show ? 'checked' : ''}> Show map pins</label><label for="parkingTypeFilter" class="parking-row">Parking type</label><select id="parkingTypeFilter"><option value="all">All mapped types</option>${types.map(type => `<option value="${esc(type)}" ${filters.type === type ? 'selected' : ''}>${esc(type.replaceAll('_', ' '))}</option>`).join('')}</select><label class="parking-row"><input id="parkingLockFilter" type="checkbox" ${filters.locking ? 'checked' : ''}> Show rack/stand/locker types or documented lockable features</label><p>Rack/stand types can include U-style racks, but OSM does not confirm exact shape, condition, or security. Source: OpenStreetMap; data may be incomplete or outdated.</p>`;
+    body.innerHTML = `<div class="parking-label">OpenStreetMap coverage · Bangkok</div><h2 id="parkingTitle">U-lock locations</h2><p>Mapped locations are not a complete inventory of real-world facilities. OSM pins are not independent security verification.</p><div class="parking-detail"><strong>Mapped U-lock locations in RideRouter data</strong>${loading ? 'Loading…' : features.length}</div><div class="parking-detail"><strong>Matching locations in current map area</strong><span data-parking-visible>${loading ? '…' : current}</span></div><div class="parking-detail"><strong>Independently verified locations</strong>Not available · this app has no authenticated verification flow</div><p>U-shaped stand types are shown with an L marker. OSM does not confirm exact shape, condition, or security. Source: OpenStreetMap; data may be incomplete or outdated.</p>`;
     if (!dialog.open) dialog.showModal();
   };
 
@@ -90,11 +78,10 @@
     }
     layer.replaceChildren();
     clusterLookup = [];
-    if (!filters.show) return;
     const visible = visibleItems(), camera = getCamera(), cell = Math.max(24, 42 / Math.max(camera.k, 0.2));
     const bins = new Map();
     for (const item of visible) {
-      const [x, y] = item.xy, key = `${Math.floor(x / cell)}:${Math.floor(y / cell)}:${lockingMapped(item) ? 'lockable' : 'parking'}`;
+      const [x, y] = item.xy, key = `${Math.floor(x / cell)}:${Math.floor(y / cell)}`;
       if (!bins.has(key)) bins.set(key, []);
       bins.get(key).push(item);
     }
@@ -111,34 +98,22 @@
       group.setAttribute('transform', `translate(${x} ${y}) scale(${1 / camera.k})`);
       group.setAttribute('role', 'button');
       group.setAttribute('tabindex', '0');
-      const locking = items.every(lockingMapped);
-      const markerColor = locking ? '#fbbf24' : '#6ee7b7';
-      group.setAttribute('aria-label', items.length === 1 ? `${locking ? 'Rack/stand/locker type mapped; check onsite' : 'Bicycle parking'}: ${items[0].tags?.name || 'unnamed'}` : `${items.length} mapped ${locking ? 'rack/stand/locker locations; check onsite' : 'bicycle parking locations'}`);
+      const markerColor = '#fbbf24';
+      group.setAttribute('aria-label', items.length === 1 ? `U-lock location: ${items[0].tags?.name || 'unnamed'}` : `${items.length} mapped U-lock locations`);
       const circle = document.createElementNS(NS, 'circle');
       circle.setAttribute('r', items.length > 1 ? '10' : '7');
       circle.setAttribute('fill', '#07130f');
       circle.setAttribute('stroke', markerColor);
       circle.setAttribute('stroke-width', '2');
       group.append(circle);
-      if (items.length > 1) {
-        const text = document.createElementNS(NS, 'text');
-        text.textContent = `${locking ? 'L' : 'P'}${items.length}`;
-        text.setAttribute('text-anchor', 'middle');
-        text.setAttribute('y', '3');
-        text.setAttribute('fill', markerColor);
-        text.setAttribute('font-size', '7');
-        text.setAttribute('font-weight', '700');
-        group.append(text);
-      } else {
-        const text = document.createElementNS(NS, 'text');
-        text.textContent = locking ? 'L' : 'P';
-        text.setAttribute('text-anchor', 'middle');
-        text.setAttribute('y', '2.7');
-        text.setAttribute('fill', markerColor);
-        text.setAttribute('font-size', '7');
-        text.setAttribute('font-weight', '800');
-        group.append(text);
-      }
+      const text = document.createElementNS(NS, 'text');
+      text.textContent = items.length > 1 ? `L${items.length}` : 'L';
+      text.setAttribute('text-anchor', 'middle');
+      text.setAttribute('y', items.length > 1 ? '3' : '2.7');
+      text.setAttribute('fill', markerColor);
+      text.setAttribute('font-size', items.length > 1 ? '7' : '7');
+      text.setAttribute('font-weight', items.length > 1 ? '700' : '800');
+      group.append(text);
       fragment.append(group);
     }
     layer.append(fragment);
@@ -159,22 +134,25 @@
   mapCtl.addEventListener('click', event => {
     if (event.target !== button) return;
     if (dataUnavailable) {
-      body.innerHTML = '<div class="parking-label">OpenStreetMap</div><h2 id="parkingTitle">Data unavailable</h2><p>Mapped bicycle parking could not be loaded right now. Please try again later. No placeholder pins are shown.</p>';
+      body.innerHTML = '<div class="parking-label">OpenStreetMap</div><h2 id="parkingTitle">Data unavailable</h2><p>Mapped U-lock locations could not be loaded right now. Please try again later. No placeholder pins are shown.</p>';
       if (!dialog.open) dialog.showModal();
     } else showFilters();
   });
   dialog.addEventListener('click', event => {
     if (event.target.closest('[data-parking-close]')) dialog.close();
     if (event.target === dialog) dialog.close();
-  });
-  dialog.addEventListener('change', event => {
-    if (event.target.id === 'parkingShowToggle') filters.show = event.target.checked;
-    if (event.target.id === 'parkingTypeFilter') filters.type = event.target.value;
-    if (event.target.id === 'parkingLockFilter') filters.locking = event.target.checked;
-    if (['parkingShowToggle', 'parkingTypeFilter', 'parkingLockFilter'].includes(event.target.id)) {
-      const count = body.querySelector('[data-parking-visible]');
-      if (count) count.textContent = String(visibleItems().length);
-      draw();
+    const routeBtn = event.target.closest('[data-act="parking-route-here"]');
+    if (routeBtn) {
+      const lat = Number(routeBtn.dataset.lat), lng = Number(routeBtn.dataset.lng);
+      if (!navigator.geolocation) return toast('No GPS available. Add a start location to route.', 'warn');
+      navigator.geolocation.getCurrentPosition(pos => {
+        const from = { id: 'parking-route-start', n: 'Your current location', th: 'ตำแหน่งของคุณ', lat: pos.coords.latitude, lng: pos.coords.longitude, xy: proj(pos.coords.latitude, pos.coords.longitude), t: 'pin' };
+        const to = { id: 'parking-route-lock', n: 'U-lock', lat, lng, xy: proj(lat, lng), t: 'pin' };
+        EXTRA[from.id] = from; EXTRA[to.id] = to;
+        state.A = from.id; state.B = to.id; state.active = 'fastest';
+        closeModal(); setTab('map'); populateSelects(); replan(true);
+        toast('Routing to U-lock', 'ok');
+      }, () => toast('Could not get your location.', 'warn'), { enableHighAccuracy: true });
     }
   });
 
@@ -201,13 +179,14 @@
         features.push(item);
       }
       loading = false;
+      window.__rrParkingFeatures = features;
       draw();
     })
     .catch(() => {
       loading = false;
       dataUnavailable = true;
-      button.setAttribute('aria-label', 'Bicycle parking data unavailable');
-      button.title = 'Mapped bicycle parking data is temporarily unavailable';
+      button.setAttribute('aria-label', 'U-lock data unavailable');
+      button.title = 'Mapped U-lock data is temporarily unavailable';
     });
 
   document.addEventListener('keydown', event => {
