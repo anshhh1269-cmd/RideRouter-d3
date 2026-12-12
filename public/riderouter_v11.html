@@ -292,6 +292,7 @@ button{cursor:pointer;font:inherit;color:inherit}
               <span class="min-w-0 flex-1"><span class="eyebrow block">Joe insight</span><span id="insightText" class="mt-0.5 block text-[12.5px] leading-snug text-slate-200"></span></span>
             </button>
             <button id="savedRoutesBtn" class="btn-ghost mt-2 w-full justify-start" data-act="savedRoutes">Saved routes · this device only</button>
+            <button id="avoidedBtn" class="btn-ghost mt-2 w-full justify-start" data-act="rr-list-avoided">Avoided road segments · this device</button>
           </div>
 
           <div class="pointer-events-none absolute bottom-1 right-2 z-10 rounded bg-white/85 px-1.5 text-[10px] text-slate-700">© OpenStreetMap contributors</div><div id="mapCtl" class="absolute right-3 top-[19rem] z-20 flex flex-col gap-2 lg:top-3">
@@ -469,7 +470,17 @@ star:'<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.
 flame:'<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.4 1-3a2.5 2.5 0 0 0 2.5 2.5Z"/>',
 truck:'<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9M19 18h2a1 1 0 0 0 1-1v-3.7a1 1 0 0 0-.2-.6l-3-3.7a1 1 0 0 0-.8-.4H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
 sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-layers:'<path d="m12 2 10 5-10 5L2 7l10-5Z"/><path d="m2 12 10 5 10-5M2 17l10 5 10-5"/>'
+layers:'<path d="m12 2 10 5-10 5L2 7l10-5Z"/><path d="m2 12 10 5 10-5M2 17l10 5 10-5"/>',
+ban:'<circle cx="12" cy="12" r="9"/><path d="M5.5 5.5l13 13"/>',
+pothole:'<path d="M3 17c3-4 6-6 9-6s6 2 9 6"/><path d="M2 21h20"/><path d="M8 11 6 7M16 11l2-4"/>',
+drain:'<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7.5 6v12M12 6v12M16.5 6v12"/>',
+cone:'<path d="M12 3 7 15h10L12 3Z"/><path d="M9.5 9h5"/><path d="M4 21h16M6 15h12"/>',
+waves:'<path d="M2 8c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M2 13c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M2 18c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/>',
+junction:'<path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="3"/>',
+crossing:'<path d="M5 4v16M10 4v16M15 4v16M20 4v16"/>',
+crash:'<path d="M4 16v-4l2-5h12l2 5v4"/><circle cx="7.5" cy="16" r="2"/><circle cx="16.5" cy="16" r="2"/><path d="M12 2v3M9.5 3.5 12 6l2.5-2.5"/>',
+hardhat:'<path d="M4 17a8 8 0 0 1 6-7.8V7h4v2.2A8 8 0 0 1 20 17"/><path d="M2 17h20v3H2z"/>',
+blocked:'<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8l5-5Z"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/>'
 };
 const ic=(n,c='h-4 w-4')=>`<svg class="${c} shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]||''}</svg>`;
 
@@ -536,6 +547,25 @@ const state={A:'benj',B:'ari',pin:null,routes:[],active:'fastest',tab:'map',
   coins:store.get('coins',400),streak:store.get('streak',4),lastRide:null,mult:store.get('mult',20),follow:false,
   voice:store.get('voice',true),sfx:store.get('sfx',true),lang:store.get('lang','en'),compact:false};
 const EXTRA={};const endpoint=id=>id==='pin'?state.pin:(poi(id)||EXTRA[id]);
+/* ---- personal road-segment avoidance (this device only) ----
+   A segment is one OSM way between two junctions, identified by its node pair
+   (or, for tile geometry, its rounded endpoints). Matching is by segment, never
+   by street name, so avoiding one stretch does not ban a whole named road. */
+const rrSegKey=(a,b)=>{const k=p=>Math.round(p[0]*1e5)+'_'+Math.round(p[1]*1e5);const x=k(a),y=k(b);return x<y?x+'>'+y:y+'>'+x};
+const rrReadAvoided=()=>{try{const v=JSON.parse(localStorage.getItem('rr_avoided_segments')||'[]');return Array.isArray(v)?v.filter(s=>s&&typeof s.key==='string'&&s.key.length<=80&&Array.isArray(s.pts)&&s.pts.length>=2).slice(0,60):[]}catch(e){return[]}};
+const rrWriteAvoided=list=>{try{localStorage.setItem('rr_avoided_segments',JSON.stringify(list.slice(0,60)))}catch(e){}};
+let rrAvoided=rrReadAvoided();
+const rrAvoidedKeys=()=>new Set(rrAvoided.map(s=>s.key));
+function rrSegNearAvoided(a,b){const keys=rrAvoidedKeys();if(keys.has(rrSegKey(a,b)))return true;for(const s of rrAvoided){for(let i=1;i<s.pts.length;i++){if(rrSegKey(s.pts[i-1],s.pts[i])===rrSegKey(a,b))return true}}return false}
+function rrAddAvoided(seg){if(!seg||!seg.key)return false;if(rrAvoided.some(s=>s.key===seg.key))return false;rrAvoided=[seg,...rrAvoided].slice(0,60);rrWriteAvoided(rrAvoided);return true}
+function rrRemoveAvoided(key){rrAvoided=rrAvoided.filter(s=>s.key!==key);rrWriteAvoided(rrAvoided)}
+/* Community hazard reports (public, unverified). Loaded once, cached, and used
+   only as a soft scoring penalty — a single report never bans a road. */
+let rrReports=[],rrReportsAt=0,rrReportsPromise=null;
+window.__rrResetReports=()=>{rrReportsPromise=null;rrReportsAt=0;rrReports=[]};
+const RR_REPORT_TYPES={pothole:{label:'Pothole',icon:'pothole',sev:.55,hrs:72},drain_cover:{label:'Dangerous drain cover',icon:'drain',sev:.5,hrs:72},blocked_lane:{label:'Blocked bike lane',icon:'blocked',sev:.6,hrs:24},unsafe_intersection:{label:'Unsafe intersection',icon:'junction',sev:.6,hrs:48},difficult_crossing:{label:'Difficult crossing',icon:'crossing',sev:.55,hrs:48},construction:{label:'Construction',icon:'hardhat',sev:.65,hrs:48},flood:{label:'Flooding',icon:'waves',sev:.8,hrs:12},obstruction:{label:'Road obstruction',icon:'cone',sev:.55,hrs:24},crash:{label:'Crash / collision',icon:'crash',sev:.85,hrs:12},surface_damage:{label:'Surface damage',icon:'pothole',sev:.5,hrs:72},difficult_junction:{label:'Difficult junction',icon:'junction',sev:.55,hrs:48},other:{label:'Other hazard',icon:'alert',sev:.4,hrs:24}};
+function rrReportPenalty(lat,lng){if(!rrReports.length)return 0;let best=0;for(const r of rrReports){const d=hav([lat,lng],[r.latitude,r.longitude]);if(d>90)continue;const ageH=(Date.now()-new Date(r.created_at).getTime())/36e5;const fresh=ageH<6?1:ageH<24?.7:ageH<72?.45:.25;const sev=(RR_REPORT_TYPES[r.report_type]||{}).sev||.4;const near=d<25?1:d<50?.7:.45;best=Math.max(best,sev*fresh*near)}return clamp(best,0,.85)}
+function rrReportsNearRoute(ll){if(!ll||!ll.length||!rrReports.length)return[];const out=[];for(const r of rrReports){for(let i=0;i<ll.length;i+=3){if(hav(ll[i],[r.latitude,r.longitude])<70){out.push(r);break}}}return out.slice(0,6)}
 
 const chaikin=(pts,n=2)=>{for(let k=0;k<n;k++){const o=[pts[0]];for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];o.push([a[0]*.75+b[0]*.25,a[1]*.75+b[1]*.25],[a[0]*.25+b[0]*.75,a[1]*.25+b[1]*.75])}o.push(pts[pts.length-1]);pts=o}return pts};
 function dens(wps,seed){const r=rng(seed),o=[wps[0]];for(let i=1;i<wps.length;i++){const a=wps[i-1],b=wps[i],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,nx=-dy/L,ny=dx/L;for(const t of[.33,.66]){const j=(r()-.5)*.09*PX;o.push([a[0]+dx*t+nx*j,a[1]+dy*t+ny*j])}o.push(b)}return o}
@@ -741,6 +771,29 @@ const endPtr=e=>{
 };
 svg.addEventListener('pointerup',endPtr);svg.addEventListener('pointercancel',endPtr);
 svg.addEventListener('wheel',e=>{e.preventDefault();cancelTween();state.follow=false;zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*.0016))},{passive:false});
+/* Tap a road segment (not a pin): find the nearest mapped way segment from the
+   cached OSM tiles and offer to blacklist exactly that segment. */
+async function rrPickRoadSegment(lat,lng){
+  try{
+    const ti=Math.floor(lat/TILE),tj=Math.floor(lng/TILE),errs=[];
+    const tile=await fetchTile(ti,tj,errs);if(!tile)return null;
+    const p=proj(lat,lng);let best=null,bd=1e9;
+    const dseg=(a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy,t=L?clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L,0,1):0;return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)};
+    for(const w of tile){if(p[0]<w.bb[0]-1.2||p[0]>w.bb[2]+1.2||p[1]<w.bb[1]-1.2||p[1]>w.bb[3]+1.2)continue;for(let i=1;i<w.g.length;i++){const d=dseg(w.g[i-1],w.g[i]);if(d<bd){bd=d;best={w,i}}}}
+    if(!best||bd>1.2)return null;
+    const a=rate(best.w.t),segPts=[best.w.ll[best.i-1],best.w.ll[best.i]];
+    return{name:a?a.name:'Unnamed road',hw:a?a.hw:'',key:rrSegKey(segPts[0],segPts[1]),pts:segPts,lat,lng};
+  }catch(e){return null}
+}
+let rrPendingSeg=null;
+function rrOpenSegmentModal(seg){
+  rrPendingSeg=seg;
+  const already=rrAvoided.some(s=>s.key===seg.key);
+  openModal(`<div class="p-5"><div class="eyebrow">Road segment</div><h3 class="font-display mt-1 text-[22px] font-bold leading-tight">${esc(seg.name)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">This is the exact mapped segment you tapped — not the whole street. Blacklisting avoids only this stretch, on this device, forever until you remove it.</p><div class="mt-4 grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Close</button>${already?`<button class="btn-neon" data-act="rr-unavoid" data-key="${esc(seg.key)}">Remove avoidance</button>`:`<button class="btn-neon" data-act="rr-avoid">Blacklist this segment</button>`}</div><button class="btn-ghost mt-2 w-full" data-act="rr-pin-here" data-lat="${seg.lat}" data-lng="${seg.lng}">Drop destination pin here instead</button><button class="btn-ghost mt-2 w-full" data-act="rr-list-avoided">View avoided segments (${rrAvoided.length})</button></div>`);
+}
+function rrOpenAvoidedList(){
+  openModal(`<div class="p-5"><div class="eyebrow">This device only</div><h3 class="font-display mt-1 text-[22px] font-bold">Avoided road segments</h3><p class="mt-2 text-[12px] leading-snug text-slate-400">Personal avoidance is separate from community hazard reports and from RideRouter's own safety penalties. Removing a segment lets routing use it again.</p><div class="mt-3 flex flex-col gap-2">${rrAvoided.length?rrAvoided.map(s=>`<div class="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3"><div class="min-w-0 flex-1"><b class="block truncate text-[13px]">${esc(s.name||'Road segment')}</b><span class="text-[11px] text-slate-500">exact segment · saved ${s.at?new Date(s.at).toLocaleDateString():''}</span></div><button class="btn-ghost !px-2.5 !py-2" data-act="rr-unavoid" data-key="${esc(s.key)}">Remove</button></div>`).join(''):'<p class="rounded-lg border border-slate-800 p-3 text-[12px] text-slate-400">No avoided segments yet. Tap a road on the map, then choose “Blacklist this segment”.</p>'}</div><button class="btn-ghost mt-3 w-full" data-act="closeModal">Close</button></div>`);
+}
 function onTap(target,e){
   const rt=target.closest&&target.closest('[data-route]');
   if(rt){if(rt.dataset.route!==state.active&&!ride)selectRoute(rt.dataset.route);return}
@@ -749,9 +802,15 @@ function onTap(target,e){
   if(window.__rrParkingHit?.(e))return;
   const r=viewRect(),wx=(e.clientX-r.left-cam.tx)/cam.k,wy=(e.clientY-r.top-cam.ty)/cam.k;
   if(wx<0||wy<0||wx>WW||wy>HH)return;
-  const[lat,lng]=unproj(wx,wy),np=nearestPoi(wx,wy);
-  state.pin={id:'pin',n:`Dropped pin near ${np.n}`,th:'หมุดที่ปักไว้',lat,lng,xy:[wx,wy],t:'pin'};state.B='pin';
-  sfx.ok();replan(true);toast(`Destination pin dropped near ${np.n}`+(state.A?'':'. Now choose a start.'),'ok');
+  const[lat,lng]=unproj(wx,wy);
+  /* If the tap lands on a mapped road segment, offer segment avoidance first;
+     otherwise fall back to the existing destination-pin behaviour. */
+  Promise.race([rrPickRoadSegment(lat,lng),new Promise(r=>setTimeout(()=>r(null),3500))]).then(seg=>{
+    if(seg){rrOpenSegmentModal(seg);return}
+    const np=nearestPoi(wx,wy);
+    state.pin={id:'pin',n:`Dropped pin near ${np.n}`,th:'หมุดที่ปักไว้',lat,lng,xy:[wx,wy],t:'pin'};state.B='pin';
+    sfx.ok();replan(true);toast(`Destination pin dropped near ${np.n}`+(state.A?'':'. Now choose a start.'),'ok');
+  });
 }
 
 window.GL={$,$$,clamp,lerp,ease,fmt,esc,store,rng,hash,ic,ICON,POIS,poi,nearestPoi,state,endpoint,kmBetween,PX,WW,HH,pointAt,cam,setCam,flyTo,fitView,allPts,zoomCenter,zoomAt,cancelTween,selectRoute,drawRoutes,initMap,buildRoutes,svg,pathD,viewRect,scaleDeps,deps};
@@ -887,11 +946,19 @@ function renderCards(){const cm=$('#cmp');if(cm)cm.innerHTML=state.routes.length
 function insightFor(r){
   const f=state.routes[0],d=r.mins-f.mins,detour=Math.max(d,0);
   if(r.real&&r.noOsm)return 'OpenStreetMap road tags were unavailable. Route geometry loaded, but safety and scenic characteristics could not be checked. Tap Retry.';
-  if(r.id==='balanced')return `Balanced takes ${r.mins} mins (${r.delta>=0?'+':''}${r.delta} vs Fastest), trading mapped road-stress characteristics against travel time. Missing tags remain unknown.`;
+  if(r.id==='balanced')return `Balanced takes ${r.mins} mins (${r.delta>=0?'+':''}${r.delta} vs Fastest), trading mapped road-stress characteristics against travel time. Missing tags remain unknown.${r.sameAsFastest?' No distinct middle option was found, so this matches Fastest.':''}${r.avoidViolation?' Warning: it still crosses a segment you asked to avoid.':''}`;
   if(r.real){
     if(r.id==='fastest')return `Fastest Direct is ${r.mins} mins on the bicycle router's shortest path${r.flyovers?`, crossing ${r.flyovers} mapped bridge${r.flyovers===1?'':'s'} or flyover${r.flyovers===1?'':'s'}`:''}.`;
     if(r.id==='scenic')return r.scenicDetour===false?'No alternative met the scenic detour and road-stress limits, so this is the practical direct route. OSM canopy and green-cover data are unavailable.':`Scenic uses mapped paths/cycleways${r.park?' and passes near '+r.park.n:''}; it takes ${detour} mins longer than Fastest. Tree cover and green-space quality are not reliably mapped.`;
-    return `Safest Streets favors lower-stress mapped roads, including residential and service streets often used as sois, plus cycling facilities; ${r.soiPct||0}% of sampled sections use those small-street classes. It takes ${detour} mins longer than Fastest. OSM tags are incomplete; this is not a safety guarantee.`;
+    const bits=[];
+    if(r.protConnectedPct)bits.push(`${r.protConnectedPct}% on connected protected cycling infrastructure`);
+    if(r.majorPct!=null)bits.push(`lower major-road exposure (${r.majorPct}% without a protected facility)`);
+    if(r.hazardHits)bits.push(`${r.hazardHits} recent community hazard report${r.hazardHits>1?'s':''} nearby (unverified)`);
+    if(r.abruptEnds)bits.push(`protected lane ends into traffic ${r.abruptEnds}×`);
+    if(r.avoidViolation)bits.push('still crosses a segment you asked to avoid — no clean alternative found');
+    else if(rrAvoided.length)bits.push('avoids your saved segments');
+    if(r.sameAsFastest)bits.push('same geometry as Fastest — no distinct safer alternative found');
+    return `Safest Streets favors lower-stress mapped roads, including residential and service streets often used as sois, plus cycling facilities; ${r.soiPct||0}% of sampled sections use those small-street classes. It takes ${detour} mins longer than Fastest.${bits.length?' '+bits.join('; ')+'.':''} OSM tags are incomplete; this is not a safety guarantee.`;
   }
   return 'Illustrative preview only. This route geometry and its conditions are not verified for navigation.';
 }
@@ -1475,7 +1542,7 @@ function rate(t){
   if((new Date().getHours()<6||new Date().getHours()>=19)&&t.lit==='no')risk+=.1;
   risk=clamp(risk,0,1);
   const sigN=Number(t._signals)||0,croN=Number(t._crossings)||0,stopN=Number(t._stops)||0,controlExposure=sigN>0?.3+Math.min(.3,sigN*.12)+(lanes>=3?.15:0):croN>0?.12+Math.min(.12,croN*.06):stopN>0?.08:0;const crossRisk=clamp((w-1)/4*.6+Math.max(0,lanes-2)*.12+(ms!=null&&ms>=50?.2:0)+controlExposure,0,1);
-  return{name:t.name||t['name:en']||t.ref||(hw?hw.replace(/_/g,' ')+' (unnamed)':'Unnamed'),hw,ms,inf:!hasSpeed&&ms!=null,lanes,lanesInf:!hasLanes,bridge:brg,major,bike:bikeFacility,bikeFacility,bikeAllowed,bicycle,access,conditionalAccess,greenway,surface,surfaceKnown,surfaceRisk,smoothness,smoothnessKnown,smoothnessRisk,tracktypeRisk,accessLimited:bicycle==='destination'||access==='destination',spd:sv,cls,congestion,congLabel:rush?'rush-hour road-class proxy':offpeak?'lower time-of-day proxy':'time-of-day road-class proxy',risk,crossRisk,signals:sigN,crossings:croN,stops:stopN};}
+  return{name:t.name||t['name:en']||t.ref||(hw?hw.replace(/_/g,' ')+' (unnamed)':'Unnamed'),hw,ms,inf:!hasSpeed&&ms!=null,lanes,lanesInf:!hasLanes,bridge:brg,major,bike:bikeFacility,bikeFacility,bikeAllowed,bicycle,access,conditionalAccess,greenway,separated,markedLane,protected:bikeFacility===2,surface,surfaceKnown,surfaceRisk,smoothness,smoothnessKnown,smoothnessRisk,tracktypeRisk,accessLimited:bicycle==='destination'||access==='destination',spd:sv,cls,congestion,congLabel:rush?'rush-hour road-class proxy':offpeak?'lower time-of-day proxy':'time-of-day road-class proxy',risk,crossRisk,signals:sigN,crossings:croN,stops:stopN};}
 const hav=(a,b)=>kmBetween(a[0],a[1],b[0],b[1])*1000;
 /* Fast path: OSRM tells us exactly which OSM nodes each route runs over. One small Overpass query returns only the ways
    that contain those nodes (tags + node lists, no geometry), and every route segment is matched exactly by node pair. */
@@ -1545,7 +1612,10 @@ async function safeRoute(A,B,rts){
   tl.forEach(t=>t&&t.forEach(w=>{const a=rate(w.t);if(!a||(a.risk>=.9&&a.bike<2))return;
     const off=/^(cycleway|path|track)$/.test(a.hw),localStreet=/^(residential|living_street|service|unclassified)$/.test(a.hw),bikeOneWay=w.t['oneway:bicycle'],wayOneWay=w.t.oneway||((w.t.junction==='roundabout')?'yes':'no'),direction=bikeOneWay==='no'?'both':bikeOneWay==='-1'?'reverse':bikeOneWay==='yes'?'forward':wayOneWay==='-1'?'reverse':wayOneWay==='yes'||wayOneWay==='1'?'forward':'both',f=a.major&&a.bike<2?1.25:1;
     for(let i=1;i<w.ll.length;i++){const p=w.ll[i-1],q=w.ll[i],u=id(p[0],p[1]),v=id(q[0],q[1]);if(u===v)continue;const k=u+'>'+v;if(seen.has(k))continue;seen.add(k);const d=hav(p,q);
-      if(direction!=='reverse')adj[u].push([v,d,a.risk,f,a.crossRisk||0,localStreet]);if(direction!=='forward')adj[v].push([u,d,a.risk,f,a.crossRisk||0,localStreet])}}));
+      /* Hard personal avoidance: never route over a segment the rider blacklisted. */
+      if(rrSegNearAvoided(p,q))continue;
+      const hp=rrReportPenalty((p[0]+q[0])/2,(p[1]+q[1])/2),effRisk=clamp(a.risk+hp*.6,0,1);
+      if(direction!=='reverse')adj[u].push([v,d,effRisk,f,a.crossRisk||0,localStreet]);if(direction!=='forward')adj[v].push([u,d,effRisk,f,a.crossRisk||0,localStreet])}}));
   if(P.length<50)return null;
   const near=p=>{let b=-1,bd=80;P.forEach((q,i)=>{const d=hav(p,q);if(d<bd){bd=d;b=i}});return b},s=near([A.lat,A.lng]),t=near([B.lat,B.lng]);if(s<0||t<0)return null;
   /* k = how hard risky roads are punished: 8 = safest, 2.2 = balanced */
@@ -1584,7 +1654,19 @@ function derive(R,att,pos){const n=att.length,acc=Array.from({length:12},()=>[0,
   R.lanes=rows;
   const L=Math.max(n,1),pc=f=>Math.round(att.filter(a=>a&&f(a)).length/L*100),rk=att.map(a=>a?a.risk:.5),mean=rk.reduce((a,v)=>a+v,0)/L,
     top=rk.slice().sort((x,y)=>y-x).slice(0,Math.max(1,Math.ceil(rk.length*.2))),worst=top.reduce((a,v)=>a+v,0)/top.length,junctionRisk=att.reduce((sum,a)=>sum+(a?a.crossRisk:0),0)/L;
-  R.risk=mean*.55+worst*.3+junctionRisk*.15;R.majorPct=pc(a=>a.major&&a.bike<2);R.soiPct=pc(a=>/^(residential|living_street|service|unclassified)$/.test(a.hw));R.bridgePct=pc(a=>a.bridge&&a.major);R.unmatched=Math.round(att.filter(a=>!a).length/L*100);R.signalPct=pc(a=>a.signals>0);R.crossingPct=pc(a=>a.crossings>0);R.stopPct=pc(a=>a.stops>0);
+  /* Protected-lane continuity: a separated facility only counts fully when it
+     connects. Isolated protected stretches that drop the rider into heavy
+     traffic are penalised; long connected runs are rewarded. */
+  let protRun=0,protLong=0,protTotal=0,protIsolated=0,abruptEnds=0,prevProt=false;
+  att.forEach(a=>{const p=!!(a&&a.protected);if(p){protTotal++;protRun++;if(protRun>=3)protLong++}else{if(prevProt&&a&&a.major&&a.bike<2)abruptEnds++;protRun=0}prevProt=p});
+  protIsolated=Math.max(0,protTotal-protLong);
+  R.protPct=pc(a=>a.protected);R.protConnectedPct=L?Math.round(protLong/L*100):0;R.protIsolatedPct=L?Math.round(protIsolated/L*100):0;R.abruptEnds=abruptEnds;
+  const continuityPenalty=clamp((protIsolated/L)*.5+abruptEnds*.06,0,.22);
+  /* Community hazard reports near sampled points: soft, decaying penalty only. */
+  let hazardPenalty=0,hazardHits=0;
+  if(pos&&rrReports.length){let mx=0,sum=0;pos.forEach(p=>{const pen=rrReportPenalty(p[0],p[1]);if(pen>0){hazardHits++;sum+=pen;mx=Math.max(mx,pen)}});hazardPenalty=clamp(mx*.35+(hazardHits?sum/Math.max(1,pos.length)*.5:0),0,.3)}
+  R.hazardPenalty=hazardPenalty;R.hazardHits=hazardHits;
+  R.risk=clamp(mean*.55+worst*.3+junctionRisk*.15+continuityPenalty+hazardPenalty,0,1);R.majorPct=pc(a=>a.major&&a.bike<2);R.soiPct=pc(a=>/^(residential|living_street|service|unclassified)$/.test(a.hw));R.bridgePct=pc(a=>a.bridge&&a.major);R.unmatched=Math.round(att.filter(a=>!a).length/L*100);R.signalPct=pc(a=>a.signals>0);R.crossingPct=pc(a=>a.crossings>0);R.stopPct=pc(a=>a.stops>0);
   R.safety=clamp(Math.round(96-R.risk*90),5,96);if(R.majorPct>=50)R.safety=Math.min(R.safety,45);else if(R.majorPct>=30)R.safety=Math.min(R.safety,60);
   if(R.unmatched>=40)R.safety=Math.min(R.safety,50);R.lanePct=pc(a=>a.bike===2);R.facilityPct=pc(a=>a.bikeFacility>0);R.greenwayPct=pc(a=>a.greenway);R.surfaceCoverage=pc(a=>a.surfaceKnown);R.smoothnessCoverage=pc(a=>a.smoothnessKnown);R.conditionalPct=pc(a=>a.conditionalAccess);R.roughSurfacePct=pc(a=>a.surfaceRisk>=.2||a.smoothnessRisk>=.2);R.tagged=pc(a=>a.ms!=null&&!a.inf);R.slowPct=pc(a=>a.ms!=null&&a.ms<=40);
   const gk=R.km/L,roads=[];att.forEach(a=>{const nm=a?a.name:'Unmapped path',ms=a?a.ms:null,surface=a?a.surface:'',smoothness=a?a.smoothness:'',cong=a?a.congLabel:'',lanes=a?a.lanes:1,lanesInf=a?a.lanesInf:true,l=roads[roads.length-1];if(l&&l.name===nm&&l.ms===ms&&l.surface===surface&&l.smoothness===smoothness&&l.cong===cong&&l.lanes===lanes)l.km+=gk;else roads.push({name:nm,ms,km:gk,inf:a?a.inf:false,lanes,lanesInf,surface,smoothness,cong})});
@@ -1636,6 +1718,9 @@ async function loadReal(fit){
     state.loading='';state.routes=[fast,scen,pend];state.routes.forEach(r=>r.delta=r.mins-fast.mins);
     renderCards();drawRoutes();typeInsight();setTimeout(scrollToActive,30);if(fit)fitView(allPts(),800);
     const bounded=(promise,ms)=>Promise.race([promise,new Promise(resolve=>setTimeout(()=>resolve(null),ms))]);prefetch([d[0],s2[0]]);const sr=safeRoute(A,B,[d[0],s2[0]]).catch(e=>{console.error(e);return null});elevInto(fast,d[0]);
+    /* Load community hazard reports before scoring so they can inform Safety. */
+    if(!rrReportsPromise)rrReportsPromise=fetch('https://mishbgyzhswkiccvwnpi.supabase.co/rest/v1/road_reports?select=id,report_type,latitude,longitude,created_at,expires_at&expires_at=gt.'+encodeURIComponent(new Date().toISOString())+'&order=created_at.desc&limit=120',{headers:{apikey:'sb_publishable_jVpZFihicDaNDx1CPEQabA_ryiCqOq9',Authorization:'Bearer sb_publishable_jVpZFihicDaNDx1CPEQabA_ryiCqOq9'}}).then(r=>r.ok?r.json():[]).then(j=>{rrReports=Array.isArray(j)?j.filter(x=>Number.isFinite(x.latitude)&&Number.isFinite(x.longitude)):[];rrReportsAt=Date.now()}).catch(()=>{rrReportsPromise=null});
+    await Promise.race([rrReportsPromise,new Promise(r=>setTimeout(r,2500))]);
     const[o2,...xs]=(await bounded(c.rest,1800))||[[]];if(tok!==lrTok)return;
     const all=[d[0],s2[0]],key=r=>Math.round(r.distance/25)+'_'+Math.round(r.duration/20),seen=all.map(key);
     [...d.slice(1,2),...o2.slice(0,1),...xs.map(x=>x[0]).filter(Boolean)].forEach(r=>{if(!seen.includes(key(r))&&r.distance<d[0].distance*1.8+2000&&all.length<6){seen.push(key(r));all.push(r)}});
@@ -1650,22 +1735,44 @@ async function loadReal(fit){
     try{ann=await annotate(all,note)}catch(e){osmErr=(e&&e.message)||'blocked';console.error(e)}
     if(tok!==lrTok)return;
     let idx=0,safe,bal=null,bi=-1,scenicIdx=0;
-    if(ann){applyAnn(fast,ann,0);let scenicBest=-Infinity,scenicParkMatched=false;all.forEach((rt,i)=>{const T={km:rt.distance/1000};derive(T,ann.att[i]);const mins=Math.max(1,Math.round(rt.duration/60)),parkMatch=!!(sp.p&&rt.geometry.coordinates.some(([lo,la])=>hav([la,lo],[sp.p.lat,sp.p.lng])<80));if(i>0&&(T.safety<fast.safety-8||mins-fast.mins>Math.max(8,fast.mins*.2)||(!parkMatch&&T.greenwayPct<fast.greenwayPct+3)))return;const score=T.greenwayPct*1.4+T.safety*.38+Math.max(T.surfaceCoverage,T.smoothnessCoverage)*.08+(parkMatch?18:0)-Math.max(0,mins-fast.mins)*.55-routeManeuverPenalty(rt)*.2-(i===0?24:0);if(score>scenicBest){scenicBest=score;scenicIdx=i;scenicParkMatched=parkMatch}});const scenicCandidate=mkReal('scenic',all[scenicIdx],A,B,sp,scenicIdx);scenicCandidate.park=scenicParkMatched?sp.p:null;scenicCandidate.scenicDetour=scenicIdx!==0;applyAnn(scenicCandidate,ann,scenicIdx);Object.assign(scen,scenicCandidate);elevInto(scen,all[scenicIdx]);let bs=-1e9;
-      all.forEach((rt,i)=>{const T={km:rt.distance/1000};derive(T,ann.att[i]);const m=Math.max(1,Math.round(rt.duration/60));if(i>0&&m>fast.mins*1.8+12)return;const sc=T.safety-Math.max(0,m-fast.mins)*.4-routeManeuverPenalty(rt)*.2+T.soiPct*.12;if(sc>bs){bs=sc;idx=i}});
+    if(ann){applyAnn(fast,ann,0);let scenicBest=-Infinity,scenicParkMatched=false;all.forEach((rt,i)=>{const T={km:rt.distance/1000};derive(T,ann.att[i],ann.S[i]);const mins=Math.max(1,Math.round(rt.duration/60)),parkMatch=!!(sp.p&&rt.geometry.coordinates.some(([lo,la])=>hav([la,lo],[sp.p.lat,sp.p.lng])<80));if(i>0&&(T.safety<fast.safety-8||mins-fast.mins>Math.max(8,fast.mins*.2)||(!parkMatch&&T.greenwayPct<fast.greenwayPct+3)))return;const score=T.greenwayPct*1.4+T.safety*.38+Math.max(T.surfaceCoverage,T.smoothnessCoverage)*.08+(parkMatch?18:0)-Math.max(0,mins-fast.mins)*.55-routeManeuverPenalty(rt)*.2-(i===0?24:0);if(score>scenicBest){scenicBest=score;scenicIdx=i;scenicParkMatched=parkMatch}});const scenicCandidate=mkReal('scenic',all[scenicIdx],A,B,sp,scenicIdx);scenicCandidate.park=scenicParkMatched?sp.p:null;scenicCandidate.scenicDetour=scenicIdx!==0;applyAnn(scenicCandidate,ann,scenicIdx);Object.assign(scen,scenicCandidate);elevInto(scen,all[scenicIdx]);let bs=-1e9;
+      all.forEach((rt,i)=>{const T={km:rt.distance/1000};derive(T,ann.att[i],ann.S[i]);const m=Math.max(1,Math.round(rt.duration/60));if(i>0&&m>fast.mins*1.8+12)return;const sc=T.safety-Math.max(0,m-fast.mins)*.4-routeManeuverPenalty(rt)*.2+T.soiPct*.12;if(sc>bs){bs=sc;idx=i}});
       safe=mkReal('safest',all[idx],A,B,sp,idx);applyAnn(safe,ann,idx);if(idx===0)safe.elev=fast.elev,safe.gain=fast.gain;
-      if(idx>1){const info=all.map((rt,i)=>{const T={km:rt.distance/1000};derive(T,ann.att[i]);return{i,s:T.safety-routeManeuverPenalty(rt)*.18,m:Math.max(1,Math.round(rt.duration/60))}}),sI=info[idx],fI=info[0],ms=(sI.s+fI.s)/2,mm=(sI.m+fI.m)/2,ds=Math.max(8,Math.abs(sI.s-fI.s)),dm=Math.max(2,Math.abs(sI.m-fI.m));let bsc=1e9;
+      if(idx>1){const info=all.map((rt,i)=>{const T={km:rt.distance/1000};derive(T,ann.att[i],ann.S[i]);return{i,s:T.safety-routeManeuverPenalty(rt)*.18,m:Math.max(1,Math.round(rt.duration/60))}}),sI=info[idx],fI=info[0],ms=(sI.s+fI.s)/2,mm=(sI.m+fI.m)/2,ds=Math.max(8,Math.abs(sI.s-fI.s)),dm=Math.max(2,Math.abs(sI.m-fI.m));let bsc=1e9;
         info.forEach(x=>{if(x.i<2||x.i===idx)return;if(x.s<Math.min(fI.s,sI.s)-2||x.s>Math.max(fI.s,sI.s)+2||x.m<Math.min(fI.m,sI.m)-1||x.m>Math.max(fI.m,sI.m)+1)return;const sc=((x.s-ms)/ds)**2+((x.m-mm)/dm)**2;if(sc<bsc){bsc=sc;bi=x.i}});
         if(bi>=0){bal=mkReal('balanced',all[bi],A,B,sp,bi);applyAnn(bal,ann,bi)}}
       // Never leave the user without the promised middle choice. If the scorer
       // found no perfect midpoint, use the best available OSM alternative and
       // keep it as its own scored route card rather than hiding the option.
-      if(!bal){const fallback=all.length>2&&idx!==2?2:1;if(all[fallback]){bi=fallback;bal=mkReal('balanced',all[bi],A,B,sp,bi);applyAnn(bal,ann,bi)}}}
+      if(!bal){const fallback=all.length>2&&idx!==2?2:1;if(all[fallback]){bi=fallback;bal=mkReal('balanced',all[bi],A,B,sp,bi);applyAnn(bal,ann,bi)}}
+      /* Distinctness: unless the trip is very short, the four modes must not
+         collapse onto identical geometry. Re-pick any duplicate from the
+         remaining scored candidates; if none exists, flag it honestly. */
+      const veryClose=fast.km<1.2;
+      if(!veryClose){
+        const used=new Set([0]);
+        const pickAlt=(curIdx,preferSafe)=>{if(curIdx>0&&!used.has(curIdx))return curIdx;let best=-1,bs2=-1e9;all.forEach((rt,i)=>{if(used.has(i)||i===0)return;const T={km:rt.distance/1000};derive(T,ann.att[i],ann.S[i]);const m=Math.max(1,Math.round(rt.duration/60));const sc2=(preferSafe?T.safety:T.greenwayPct*1.2+T.safety*.3)-Math.max(0,m-fast.mins)*.5-routeManeuverPenalty(rt)*.2;if(sc2>bs2){bs2=sc2;best=i}});return best};
+        let sIdx=pickAlt(idx,true);if(sIdx>=0&&sIdx!==idx){idx=sIdx;safe=mkReal('safest',all[idx],A,B,sp,idx);applyAnn(safe,ann,idx)}used.add(idx);
+        let scIdx2=scenicIdx;if(scIdx2===idx||scIdx2===0){const alt=pickAlt(scIdx2,false);if(alt>=0){scIdx2=alt;const sc2=mkReal('scenic',all[scIdx2],A,B,sp,scIdx2);sc2.park=scen.park;sc2.scenicDetour=true;applyAnn(sc2,ann,scIdx2);Object.assign(scen,sc2);elevInto(scen,all[scIdx2])}}used.add(scIdx2);
+        if(bal&&(bi===idx||bi===scIdx2||bi===0)){const alt=pickAlt(bi,true);if(alt>=0){bi=alt;bal=mkReal('balanced',all[bi],A,B,sp,bi);applyAnn(bal,ann,bi)}}
+      }
+      /* Hard avoidance: never silently present a route over a blacklisted
+         segment as avoided. Prefer a clean candidate; otherwise flag it. */
+      if(rrAvoided.length){
+        const crosses=r=>{if(!r||!r.ll)return false;for(let i=1;i<r.ll.length;i++)if(rrSegNearAvoided(r.ll[i-1],r.ll[i]))return true;return false};
+        [safe,bal,scen].forEach(r=>{if(r)r.avoidViolation=crosses(r)});
+        const cleanIdx=all.findIndex((rt,i)=>{if(i===0)return false;const ll=rt.geometry.coordinates.map(([lo,la])=>[la,lo]);for(let j=1;j<ll.length;j++)if(rrSegNearAvoided(ll[j-1],ll[j]))return false;return true});
+        if(cleanIdx>0&&safe&&safe.avoidViolation){const repl=mkReal('safest',all[cleanIdx],A,B,sp,cleanIdx);applyAnn(repl,ann,cleanIdx);repl.avoidViolation=false;Object.assign(safe,repl);idx=cleanIdx}
+        state.avoidNote=`Avoiding ${rrAvoided.length} saved segment${rrAvoided.length>1?'s':''} on this device.`;
+      }else state.avoidNote='';
+      [fast,safe,bal,scen].forEach(r=>{if(r)r.sameAsFastest=!!(r.id!=='fastest'&&r.ll&&fast.ll&&r.ll.length===fast.ll.length&&r.ll.every((p,i)=>Math.abs(p[0]-fast.ll[i][0])<1e-6&&Math.abs(p[1]-fast.ll[i][1])<1e-6))});
+    }
     else{idx=all.length>2?2:0;safe=mkReal('safest',all[idx],A,B,sp,idx);Object.assign(safe,{noOsm:true,osmErr,name:'Unverified alternative'});const fallbackIndex=all.length>1?1:0;bal=mkReal('balanced',all[fallbackIndex],A,B,sp,fallbackIndex);Object.assign(bal,{noOsm:true,osmErr,name:'Unverified balanced alternative'});scen.noOsm=true;scen.osmErr=osmErr;elevInto(bal,all[fallbackIndex]);elevInto(scen,s2[0])}
     state.routes=[fast,...(bal?[bal]:[]),safe,scen];state.routes.forEach(r=>r.delta=r.mins-fast.mins);
     state.noAnim=true;renderCards();drawRoutes();state.noAnim=false;typeInsight();
     if(idx>0)elevInto(safe,all[idx]);if(bal)elevInto(bal,all[bi]);if(fit&&idx>1)fitView(allPts(),700);
     if(!ann)toast('Routes loaded, but the complete road scan failed: '+osmErr,'warn');
-    else toast(idx===0?'No lower-stress candidate outranked Fastest in this comparison':`Compared ${ann.tiles.ways.toLocaleString()} OpenStreetMap roads`,'ok');
+    else toast((idx===0?'No lower-stress candidate outranked Fastest in this comparison':`Compared ${ann.tiles.ways.toLocaleString()} OpenStreetMap roads`)+(state.avoidNote?' '+state.avoidNote:''),'ok');
     // Show closest U-lock for this route
     if(window.__rrParkingFeatures && window.__rrParkingFeatures.length){
       const routePts = state.routes.find(r=>r.id===state.active)?.ll || [];
@@ -1691,7 +1798,12 @@ function roadsPanel(r){
   const junctionInfo=(r.signalPct||r.crossingPct||r.stopPct)?`Mapped controls near sampled sections: signals ${r.signalPct||0}%, crossings ${r.crossingPct||0}%, stop/yield ${r.stopPct||0}%.`:'No signal, crossing or stop-control nodes matched; missing tags do not mean the junction is clear.';
   return `<div class="mt-3"><div class="eyebrow mb-1">Road evidence · ${match} · ${r.tiles?r.tiles.ways.toLocaleString()+' OSM ways':'OpenStreetMap'}</div><p class="mb-2 text-[10.5px] leading-snug text-slate-400">${junctionInfo}</p><div class="scroll-thin max-h-44 divide-y divide-slate-800 overflow-y-auto">${r.roads.slice(0,40).map(x=>`<div class="flex items-center gap-2 py-1.5 text-[12px]"><span class="min-w-0 flex-1 truncate font-semibold text-slate-100">${esc(x.name)}</span><span class="text-[10.5px] text-slate-500">${x.lanes>1?(x.lanesInf?'~':'')+x.lanes+' lanes · ':''}${x.km.toFixed(1)} km${x.cong?' · '+esc(x.cong):''}${x.surface?' · '+esc(x.surface):''}${x.smoothness?' · '+esc(x.smoothness):''}</span><span class="shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold ${x.ms!=null?(x.inf?'border-slate-600 border-dashed text-amber-200/80':'border-amber-400/50 text-amber-200'):'border-slate-700 text-slate-500'}">${x.ms!=null?(x.inf?'~':'')+x.ms+' km/h':'speed untagged'}</span></div>`).join('')}</div><p class="mt-1.5 text-[10.5px] leading-snug text-slate-500">Source: OpenStreetMap contributors. Posted speeds and speed estimates are distinct. Typical time-of-day values are static road-class proxies, not observed traffic. Surface and smoothness appear only when mapped. There is no live traffic or crash-history feed; these are route characteristics, not a safety guarantee.</p></div>`}
 function safeBadges(r){if(!r.real)return safeBadge('alert','Demo geometry: no real road tags');
- return safeBadge(r.majorPct>=30?'alert':'car',`${r.majorPct}% on major roads without a mapped protected facility`+(r.bridgePct?` · ${r.bridgePct}% on flyovers or bridges`:''))
+ return (r.avoidViolation?safeBadge('ban','This route still crosses a segment you asked to avoid — no clean alternative was found. It is NOT treated as avoided.'):rrAvoided.length?safeBadge('ban',`Avoids your ${rrAvoided.length} saved segment${rrAvoided.length>1?'s':''} on this device`):'')
+  +(r.sameAsFastest?safeBadge('route','Same geometry as Fastest — no distinct safer alternative was found for this trip'):'')
+  +(r.hazardHits?safeBadge('alert',`${r.hazardHits} recent community hazard report${r.hazardHits>1?'s':''} near this route (unverified, soft penalty only)`):'')
+  +(r.abruptEnds?safeBadge('alert',`Protected lane ends into traffic ${r.abruptEnds} time${r.abruptEnds>1?'s':''} — continuity penalised`):'')
+  +(r.protConnectedPct?safeBadge('shield',`${r.protConnectedPct}% on connected protected cycling infrastructure`):'')
+  +safeBadge(r.majorPct>=30?'alert':'car',`${r.majorPct}% on major roads without a mapped protected facility`+(r.bridgePct?` · ${r.bridgePct}% on flyovers or bridges`:''))
   +(r.hotRoads&&r.hotRoads.length?safeBadge('alert','Higher-stress stretches (red on map): '+r.hotRoads.slice(0,3).join(', ')):'')
   +safeBadge('gauge',`${r.slowPct}% at 40 km/h or less (tagged or estimated by road class)`)+safeBadge('bike',`${r.lanePct}% on a mapped protected bike facility`)
   +safeBadge('route',`${r.greenwayPct||0}% on mapped paths/cycleways`)
@@ -1845,6 +1957,10 @@ document.addEventListener('click',e=>{
     case 'bannerX':{const b=$('#rrBanner');b&&b.remove()}break;case 'eyes':toggleDim();break;case 'phoneGo':phoneGo();break;
     case 'wake-allow':finishWakePrompt(true);break;case 'wake-skip':finishWakePrompt(false);break;
     case 'pick':selectRoute(id);fitView(state.routes.find(r=>r.id===id).pts,700);break;
+    case 'rr-avoid':{const seg=rrPendingSeg?{key:rrPendingSeg.key,name:rrPendingSeg.name,pts:rrPendingSeg.pts,at:Date.now()}:null;if(seg&&rrAddAvoided(seg)){toast(`Avoiding ${seg.name} on this device`,'ok');closeModal();replan(true)}else toast('That segment is already avoided.','info');break}
+    case 'rr-unavoid':rrRemoveAvoided(a.dataset.key);toast('Avoided segment removed.','ok');rrOpenAvoidedList();replan(true);break;
+    case 'rr-list-avoided':rrOpenAvoidedList();break;
+    case 'rr-pin-here':{const lat=+a.dataset.lat,lng=+a.dataset.lng;if(!Number.isFinite(lat)||!Number.isFinite(lng))break;const xy=proj(lat,lng),np=nearestPoi(xy[0],xy[1]);state.pin={id:'pin',n:`Dropped pin near ${np.n}`,th:'หมุดที่ปักไว้',lat,lng,xy,t:'pin'};state.B='pin';closeModal();sfx.ok();replan(true);toast(`Destination pin dropped near ${np.n}`,'ok');break}
     case 'saveRoute':confirmSaveRoute(id);break;
     case 'confirmSaveRoute':closeModal();saveRoute(id);break;
     case 'exportGpx':exportRouteGpx(state.routes.find(route=>route.id===id));break;
@@ -1924,6 +2040,13 @@ init();locateMe(false);loadReal(true);
   .quick-action.warn{border-color:#fbbf2466;color:#fde68a}.quick-action.report{border-color:#fb718566;color:#fecdd3}
   .safety-pop{width:min(360px,calc(100vw - 30px));border:1px solid #29425a;border-radius:16px;background:rgba(7,15,26,.97);padding:14px;box-shadow:0 20px 60px rgba(0,0,0,.45);backdrop-filter:blur(18px)}
   .safety-pop h2{margin:0;font-size:15px}.safety-pop p{margin:6px 0 0;color:#9db0c8;font-size:12px;line-height:1.45}.safety-status{margin-top:11px;border-radius:10px;padding:10px;background:#10241f;color:#a7f3d0;font-size:12px;line-height:1.4}.safety-status.warn{background:#302610;color:#fde68a}.safety-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:11px}.safety-grid button{border:1px solid #29425a;border-radius:9px;background:#0c1725;padding:9px;color:#dbeafe;font-size:12px;font-weight:700}.safety-grid button:hover{border-color:#34d399}.report-note{width:100%;box-sizing:border-box;margin-top:8px;border:1px solid #29425a;border-radius:9px;background:#0c1725;padding:9px;color:#e8eef7;font:12px Figtree,sans-serif}
+  .report-types{display:flex;flex-direction:column;align-items:flex-end;gap:8px;margin-top:12px}
+  .hazard-circle{width:46px;height:46px;border-radius:999px;display:grid;place-items:center;border:1px solid #fb718566;background:#0c1725;color:#fecdd3;cursor:pointer;flex:none}
+  .hazard-circle svg{width:22px;height:22px}
+  .hazard-circle:hover{border-color:#fb7185;background:#1a0b10}
+  .hazard-circle:disabled{opacity:.45;cursor:wait}
+  .hazard-confirm{margin-top:8px;border:1px solid #29425a;border-radius:9px;background:#0c1725;padding:8px 10px;color:#dbeafe;font-size:12px;font-weight:700;width:100%}
+  .hazard-confirm:hover{border-color:#34d399}
   @media(max-width:640px){#safetyDock{right:10px;bottom:10px}.quick-action{min-height:44px;padding:8px 10px;border-radius:14px;font-size:11px}.safety-pop{max-height:52vh;overflow:auto}}
   body.mobile-ui.riding #safetyDock,body.phone.riding #safetyDock{display:flex!important;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 160px);gap:6px;z-index:45}
   body.mobile-ui.riding .quick-dock,body.phone.riding .quick-dock{flex-direction:column;gap:6px}
@@ -1938,7 +2061,7 @@ init();locateMe(false);loadReal(true);
 </style>
 <div id="safetyDock" aria-label="Rider safety tools">
   <div id="weatherPop" class="safety-pop" hidden role="status" aria-live="polite"><h2>Live conditions near you</h2><p>Check weather only after stopping somewhere safe and away from traffic.</p><p id="weatherText">Use your location to check current rain and wind. Flood conditions can differ from the forecast.</p><div class="safety-grid"><button id="weatherLocate" type="button">Check my location</button><button id="weatherSpeak" type="button">Read aloud</button></div></div>
-  <div id="reportPop" class="safety-pop" hidden><h2>Report a road issue</h2><p>Stop somewhere safe first. This version has no sign-in or moderation for publishing reports, so issue selections are saved on this device only and do not share your location. Never include names, home or school details.</p><div class="report-types" aria-label="Save a local road-issue draft"><button type="button" class="report-choice" data-report-type="flood">Flood</button><button type="button" class="report-choice" data-report-type="blocked_lane">Blocked lane</button><button type="button" class="report-choice" data-report-type="construction">Construction</button><button type="button" class="report-choice" data-report-type="surface_damage">Surface damage</button><button type="button" class="report-choice" data-report-type="difficult_junction">Difficult junction</button><button type="button" class="report-choice" data-report-type="obstruction">Other obstruction</button></div><input id="reportNote" class="report-note" maxlength="240" placeholder="Optional detail (no names or personal details)" aria-label="Optional report detail"><p class="report-status" role="status" aria-live="polite"></p></div>
+  <div id="reportPop" class="safety-pop" hidden><h2>Report a road issue</h2><p>Stop somewhere safe first. Reports publish to the community immediately (no sign-in) and are unverified — a single report only softens a route score, it never bans a road. Never include names, home or school details.</p><div class="report-types" aria-label="Report a hazard — tap an icon"><button type="button" class="report-choice hazard-circle" data-report-type="crash" aria-label="Crash or collision" title="Crash / collision"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16v-4l2-5h12l2 5v4"/><circle cx="7.5" cy="16" r="2"/><circle cx="16.5" cy="16" r="2"/><path d="M12 2v3M9.5 3.5 12 6l2.5-2.5"/></svg></button><button type="button" class="report-choice hazard-circle" data-report-type="pothole" aria-label="Pothole" title="Pothole"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17c3-4 6-6 9-6s6 2 9 6"/><path d="M2 21h20"/><path d="M8 11 6 7M16 11l2-4"/></svg></button><button type="button" class="report-choice hazard-circle" data-report-type="drain_cover" aria-label="Dangerous drain cover" title="Dangerous drain cover"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7.5 6v12M12 6v12M16.5 6v12"/></svg></button><button type="button" class="report-choice hazard-circle" data-report-type="blocked_lane" aria-label="Blocked bike lane" title="Blocked bike lane"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8l5 5v8l-5 5H8l-5-5V8l5-5Z"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/></svg></button><button type="button" class="report-choice hazard-circle" data-report-type="unsafe_intersection" aria-label="Unsafe intersection" title="Unsafe intersection"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="3"/></svg></button><button type="button" class="report-choice hazard-circle" data-report-type="difficult_crossing" aria-label="Difficult crossing" title="Difficult crossing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4v16M10 4v16M15 4v16M20 4v16"/></svg></button><button type="button" class="report-choice hazard-circle" data-report-type="construction" aria-label="Construction" title="Construction"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17a8 8 0 0 1 6-7.8V7h4v2.2A8 8 0 0 1 20 17"/><path d="M2 17h20v3H2z"/></svg></button><button type="button" class="report-choice hazard-circle" data-report-type="flood" aria-label="Flooding" title="Flooding"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M2 13c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M2 18c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></svg></button><button type="button" class="report-choice hazard-circle" data-report-type="obstruction" aria-label="Road obstruction" title="Road obstruction"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 7 15h10L12 3Z"/><path d="M9.5 9h5"/><path d="M4 21h16M6 15h12"/></svg></button><button type="button" class="report-choice hazard-circle" data-report-type="other" aria-label="Other hazard" title="Other hazard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10.3 3.9-8.5 14.7A2 2 0 0 0 3.5 21.5h17a2 2 0 0 0 1.7-2.9L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg></button></div><input id="reportNote" class="report-note" maxlength="240" placeholder="Optional detail (no names or personal details)" aria-label="Optional report detail"><p class="report-status" role="status" aria-live="polite"></p></div>
   <div class="quick-dock"><button id="weatherBtn" class="quick-action warn" type="button" aria-expanded="false"><span aria-hidden="true">WX</span><span>Weather / flood</span></button><button id="reportBtn" class="quick-action report" type="button" aria-expanded="false"><span aria-hidden="true">!</span><span>Report issue</span></button></div>
 </div>
 <script>
@@ -1949,17 +2072,24 @@ init();locateMe(false);loadReal(true);
   const sbHeaders={'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json','Prefer':'return=representation'};
   let reportInFlight=false;
   const reportStatus=text=>{const status=reportPop.querySelector('.report-status');if(status)status.textContent=text};
+  const REPORT_HRS={crash:12,flood:12,blocked_lane:24,obstruction:24,other:24,construction:48,unsafe_intersection:48,difficult_crossing:48,difficult_junction:48,pothole:72,drain_cover:72,surface_damage:72};
   function submitReport(button){
     if(reportInFlight)return;
     reportInFlight=true;document.querySelectorAll('.report-choice').forEach(choice=>choice.disabled=true);
-    try{
-      const draft={report_type:button.dataset.reportType,note:$('reportNote').value.trim().slice(0,240),created_at:new Date().toISOString(),source:'community'};
+    const finish=()=>{reportInFlight=false;document.querySelectorAll('.report-choice').forEach(choice=>choice.disabled=false)};
+    const send=(lat,lon)=>{
+      const hrs=REPORT_HRS[button.dataset.reportType]||24;
+      const draft={report_type:button.dataset.reportType,note:$('reportNote').value.trim().slice(0,240),latitude:lat,longitude:lon,severity:'medium',expires_at:new Date(Date.now()+hrs*36e5).toISOString()};
       fetch(SB_URL+'/rest/v1/road_reports',{method:'POST',headers:sbHeaders,body:JSON.stringify(draft),signal:AbortSignal.timeout(8000)})
         .then(r=>{if(!r.ok)throw new Error('report '+r.status);return r.json()})
-        .then(()=>{reportStatus('Report published to the community.');loadReports();})
-        .catch(()=>{reportStatus('Report could not be published right now. Check connection and try again.')});
-    }catch(error){reportStatus('This device could not save the report. Check storage settings and try again.')}
-    finally{reportInFlight=false;document.querySelectorAll('.report-choice').forEach(choice=>choice.disabled=false)}
+        .then(()=>{reportStatus('Report published to the community. It will softly affect Safety scoring nearby.');loadReports();if(window.__rrReportsChanged)window.__rrReportsChanged()})
+        .catch(()=>{reportStatus('Report could not be published right now. Check connection and try again.')})
+        .finally(finish);
+    };
+    try{
+      if(navigator.geolocation){reportStatus('Getting your location to pin the hazard…');navigator.geolocation.getCurrentPosition(p=>send(p.coords.latitude,p.coords.longitude),()=>{reportStatus('Location unavailable — report not sent. Allow location, or drop a pin on the map first.');finish()},{enableHighAccuracy:true,timeout:8000,maximumAge:30000})}
+      else{reportStatus('Location is unavailable in this browser, so the report was not sent.');finish()}
+    }catch(error){reportStatus('This device could not send the report. Check settings and try again.');finish()}
   }
   document.addEventListener('click',event=>{
     const button=event.target.closest?.('#weatherBtn,#reportBtn,.report-choice');if(!button)return;
@@ -1967,7 +2097,7 @@ init();locateMe(false);loadReal(true);
     if(moving){event.preventDefault();event.stopImmediatePropagation();const pop=button.id==='weatherBtn'?weatherPop:reportPop;reportPop.querySelector('.safety-status')?.remove();const warning=document.createElement('p');warning.className='safety-status warn';warning.textContent='Pause riding and stop safely off the road before using this tool. Do not use it in traffic or an intersection.';pop.prepend(warning);pop.hidden=false;return}
     if(!isChoice)return;
     event.preventDefault();event.stopImmediatePropagation();
-    reportStatus('Saving a local draft…');submitReport(button);
+    reportStatus('Publishing report…');submitReport(button);
   },true);
   function speak(text){if(!('speechSynthesis' in window)){return} window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=(document.documentElement.lang||'en').startsWith('th')?'th-TH':'en-US';u.rate=.98;window.speechSynthesis.speak(u)}
   function toggle(pop,btn){const open=pop.hidden;weatherPop.hidden=true;reportPop.hidden=true;weatherBtn.setAttribute('aria-expanded','false');reportBtn.setAttribute('aria-expanded','false');pop.hidden=!open;btn.setAttribute('aria-expanded',String(open));if(open&&pop===reportPop)loadReports()}
@@ -1978,13 +2108,33 @@ init();locateMe(false);loadReal(true);
     activeReports.slice(0,5).forEach(report=>{
       const row=document.createElement('div'),type=document.createElement('b'),date=new Date(report.created_at);
       row.style.cssText='padding:5px 0;border-top:1px solid #29425a;margin-top:6px';
-      type.textContent=typeof report.report_type==='string'?report.report_type:'Road issue';
-      row.append(type,document.createTextNode(' · '+(Number.isFinite(date.getTime())?date.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'time unknown')));
+      type.textContent=typeof report.report_type==='string'?report.report_type.replace(/_/g,' '):'Road issue';
+      row.append(type,document.createTextNode(' · '+(Number.isFinite(date.getTime())?date.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'time unknown')+' · unverified'));
+      if(Number.isFinite(report.latitude)&&Number.isFinite(report.longitude)){
+        const confirm=document.createElement('button');confirm.type='button';confirm.className='hazard-confirm';confirm.textContent='Still there? Confirm';
+        confirm.dataset.lat=report.latitude;confirm.dataset.lon=report.longitude;confirm.dataset.type=report.report_type||'other';
+        row.appendChild(confirm);
+      }
       box.appendChild(row);
     });
     $('reportPop').appendChild(box);
   }
-  async function loadReports(){try{const r=await fetch(SB_URL+'/rest/v1/road_reports?select=id,report_type,created_at&expires_at=gt.'+encodeURIComponent(new Date().toISOString())+'&order=created_at.desc&limit=30',{headers:sbHeaders});if(!r.ok)throw new Error('reports '+r.status);activeReports=await r.json();renderReports()}catch(e){activeReports=[]}}
+  async function loadReports(){try{const r=await fetch(SB_URL+'/rest/v1/road_reports?select=id,report_type,latitude,longitude,created_at,expires_at&expires_at=gt.'+encodeURIComponent(new Date().toISOString())+'&order=created_at.desc&limit=120',{headers:sbHeaders});if(!r.ok)throw new Error('reports '+r.status);activeReports=await r.json();renderReports()}catch(e){activeReports=[]}}
+  window.__rrReportsChanged=()=>{if(window.__rrResetReports)window.__rrResetReports()};
+  /* Confirm a hazard is still present: adds a fresh confirming report at the
+     same place/type, which refreshes its scoring weight without editing others. */
+  document.addEventListener('click',event=>{
+    const btn=event.target.closest?.('.hazard-confirm');if(!btn)return;
+    event.preventDefault();event.stopImmediatePropagation();
+    const lat=Number(btn.dataset.lat),lon=Number(btn.dataset.lon),type=btn.dataset.type;
+    if(!Number.isFinite(lat)||!Number.isFinite(lon)||!type)return;
+    btn.disabled=true;btn.textContent='Confirming…';
+    const hrs=REPORT_HRS[type]||24;
+    fetch(SB_URL+'/rest/v1/road_reports',{method:'POST',headers:sbHeaders,body:JSON.stringify({report_type:type,note:'Confirmed still present',latitude:lat,longitude:lon,severity:'medium',expires_at:new Date(Date.now()+hrs*36e5).toISOString()}),signal:AbortSignal.timeout(8000)})
+      .then(r=>{if(!r.ok)throw new Error('confirm '+r.status);return r.json()})
+      .then(()=>{btn.textContent='Confirmed — thank you';loadReports()})
+      .catch(()=>{btn.disabled=false;btn.textContent='Still there? Confirm'});
+  },true);
   function migrateQueuedReports(){try{const old=JSON.parse(localStorage.getItem('rr_reports')||'[]'),saved=JSON.parse(localStorage.getItem('rr_report_drafts')||'[]');if(Array.isArray(old)){const drafts=old.filter(item=>item&&typeof item.report_type==='string').map(item=>({report_type:item.report_type,note:typeof item.note==='string'?item.note.slice(0,240):'',created_at:item.createdAt||new Date().toISOString(),source:'local draft'}));localStorage.setItem('rr_report_drafts',JSON.stringify([...(Array.isArray(saved)?saved:[]),...drafts].slice(-20)))}localStorage.removeItem('rr_reports')}catch(error){try{localStorage.removeItem('rr_reports')}catch{}}}
   weatherBtn.addEventListener('click',()=>toggle(weatherPop,weatherBtn));reportBtn.addEventListener('click',()=>toggle(reportPop,reportBtn));
   $('weatherSpeak').addEventListener('click',()=>speak(lastWeather||'Press check my location first to get current weather.'));
