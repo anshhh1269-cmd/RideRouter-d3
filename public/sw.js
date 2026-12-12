@@ -1,4 +1,4 @@
-const CACHE_NAME = 'riderouter-shell-v1'
+const CACHE_NAME = 'riderouter-shell-v2'
 const SHELL_FILES = [
   '/',
   '/riderouter_v11.html',
@@ -39,7 +39,7 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate' && (url.pathname === '/' || url.pathname === '/riderouter_v11.html')) {
     event.respondWith((async () => {
       try {
-        const response = await fetch(request)
+        const response = await fetch(request, { cache: 'no-store' })
         if (response.ok) {
           const cache = await caches.open(CACHE_NAME)
           await cache.put(url.pathname, response.clone())
@@ -55,8 +55,8 @@ self.addEventListener('fetch', (event) => {
   if (SHELL_FILES.includes(url.pathname) || url.pathname.startsWith('/_next/static/')) {
     event.respondWith((async () => {
       const cached = await caches.match(request)
-      if (cached) return cached
-      const response = await fetch(request)
+      if (cached && !url.pathname.endsWith('.html')) return cached
+      const response = await fetch(request, { cache: 'no-store' })
       if (response.ok) {
         const cache = await caches.open(CACHE_NAME)
         await cache.put(request, response.clone())

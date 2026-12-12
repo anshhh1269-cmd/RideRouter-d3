@@ -555,16 +555,17 @@ const rrSegKey=(a,b)=>{const k=p=>Math.round(p[0]*1e5)+'_'+Math.round(p[1]*1e5);
 const rrReadAvoided=()=>{try{const v=JSON.parse(localStorage.getItem('rr_avoided_segments')||'[]');return Array.isArray(v)?v.filter(s=>s&&typeof s.key==='string'&&s.key.length<=80&&Array.isArray(s.pts)&&s.pts.length>=2).slice(0,60):[]}catch(e){return[]}};
 const rrWriteAvoided=list=>{try{localStorage.setItem('rr_avoided_segments',JSON.stringify(list.slice(0,60)))}catch(e){}};
 let rrAvoided=rrReadAvoided();
-const rrAvoidedKeys=()=>new Set(rrAvoided.map(s=>s.key));
-function rrSegNearAvoided(a,b){const keys=rrAvoidedKeys();if(keys.has(rrSegKey(a,b)))return true;for(const s of rrAvoided){for(let i=1;i<s.pts.length;i++){if(rrSegKey(s.pts[i-1],s.pts[i])===rrSegKey(a,b))return true}}return false}
-function rrAddAvoided(seg){if(!seg||!seg.key)return false;if(rrAvoided.some(s=>s.key===seg.key))return false;rrAvoided=[seg,...rrAvoided].slice(0,60);rrWriteAvoided(rrAvoided);return true}
-function rrRemoveAvoided(key){rrAvoided=rrAvoided.filter(s=>s.key!==key);rrWriteAvoided(rrAvoided)}
+let rrAvoidedKeySet=null;
+function rrAvoidedKeys(){if(!rrAvoidedKeySet){rrAvoidedKeySet=new Set();for(const s of rrAvoided){rrAvoidedKeySet.add(s.key);for(let i=1;i<s.pts.length;i++)rrAvoidedKeySet.add(rrSegKey(s.pts[i-1],s.pts[i]))}}return rrAvoidedKeySet}
+function rrSegNearAvoided(a,b){if(!rrAvoided.length)return false;return rrAvoidedKeys().has(rrSegKey(a,b))}
+function rrAddAvoided(seg){if(!seg||!seg.key)return false;if(rrAvoided.some(s=>s.key===seg.key))return false;rrAvoided=[seg,...rrAvoided].slice(0,60);rrAvoidedKeySet=null;rrWriteAvoided(rrAvoided);return true}
+function rrRemoveAvoided(key){rrAvoided=rrAvoided.filter(s=>s.key!==key);rrAvoidedKeySet=null;rrWriteAvoided(rrAvoided)}
 /* Community hazard reports (public, unverified). Loaded once, cached, and used
    only as a soft scoring penalty — a single report never bans a road. */
 let rrReports=[],rrReportsAt=0,rrReportsPromise=null;
 window.__rrResetReports=()=>{rrReportsPromise=null;rrReportsAt=0;rrReports=[]};
 const RR_REPORT_TYPES={pothole:{label:'Pothole',icon:'pothole',sev:.55,hrs:72},drain_cover:{label:'Dangerous drain cover',icon:'drain',sev:.5,hrs:72},blocked_lane:{label:'Blocked bike lane',icon:'blocked',sev:.6,hrs:24},unsafe_intersection:{label:'Unsafe intersection',icon:'junction',sev:.6,hrs:48},difficult_crossing:{label:'Difficult crossing',icon:'crossing',sev:.55,hrs:48},construction:{label:'Construction',icon:'hardhat',sev:.65,hrs:48},flood:{label:'Flooding',icon:'waves',sev:.8,hrs:12},obstruction:{label:'Road obstruction',icon:'cone',sev:.55,hrs:24},crash:{label:'Crash / collision',icon:'crash',sev:.85,hrs:12},surface_damage:{label:'Surface damage',icon:'pothole',sev:.5,hrs:72},difficult_junction:{label:'Difficult junction',icon:'junction',sev:.55,hrs:48},other:{label:'Other hazard',icon:'alert',sev:.4,hrs:24}};
-function rrReportPenalty(lat,lng){if(!rrReports.length)return 0;let best=0;for(const r of rrReports){const d=hav([lat,lng],[r.latitude,r.longitude]);if(d>90)continue;const ageH=(Date.now()-new Date(r.created_at).getTime())/36e5;const fresh=ageH<6?1:ageH<24?.7:ageH<72?.45:.25;const sev=(RR_REPORT_TYPES[r.report_type]||{}).sev||.4;const near=d<25?1:d<50?.7:.45;best=Math.max(best,sev*fresh*near)}return clamp(best,0,.85)}
+function rrReportPenalty(lat,lng){if(!rrReports.length)return 0;let best=0;const now=Date.now();for(const r of rrReports){const dLat=Math.abs(lat-r.latitude),dLng=Math.abs(lng-r.longitude);if(dLat>.0012||dLng>.0012)continue;const d=hav([lat,lng],[r.latitude,r.longitude]);if(d>90)continue;const ageH=(now-new Date(r.created_at).getTime())/36e5;const fresh=ageH<6?1:ageH<24?.7:ageH<72?.45:.25;const sev=(RR_REPORT_TYPES[r.report_type]||{}).sev||.4;const near=d<25?1:d<50?.7:.45;best=Math.max(best,sev*fresh*near)}return clamp(best,0,.85)}
 function rrReportsNearRoute(ll){if(!ll||!ll.length||!rrReports.length)return[];const out=[];for(const r of rrReports){for(let i=0;i<ll.length;i+=3){if(hav(ll[i],[r.latitude,r.longitude])<70){out.push(r);break}}}return out.slice(0,6)}
 
 const chaikin=(pts,n=2)=>{for(let k=0;k<n;k++){const o=[pts[0]];for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];o.push([a[0]*.75+b[0]*.25,a[1]*.75+b[1]*.25],[a[0]*.25+b[0]*.75,a[1]*.25+b[1]*.75])}o.push(pts[pts.length-1]);pts=o}return pts};
@@ -1719,7 +1720,7 @@ async function loadReal(fit){
     renderCards();drawRoutes();typeInsight();setTimeout(scrollToActive,30);if(fit)fitView(allPts(),800);
     const bounded=(promise,ms)=>Promise.race([promise,new Promise(resolve=>setTimeout(()=>resolve(null),ms))]);prefetch([d[0],s2[0]]);const sr=safeRoute(A,B,[d[0],s2[0]]).catch(e=>{console.error(e);return null});elevInto(fast,d[0]);
     /* Load community hazard reports before scoring so they can inform Safety. */
-    if(!rrReportsPromise)rrReportsPromise=fetch('https://mishbgyzhswkiccvwnpi.supabase.co/rest/v1/road_reports?select=id,report_type,latitude,longitude,created_at,expires_at&expires_at=gt.'+encodeURIComponent(new Date().toISOString())+'&order=created_at.desc&limit=120',{headers:{apikey:'sb_publishable_jVpZFihicDaNDx1CPEQabA_ryiCqOq9',Authorization:'Bearer sb_publishable_jVpZFihicDaNDx1CPEQabA_ryiCqOq9'}}).then(r=>r.ok?r.json():[]).then(j=>{rrReports=Array.isArray(j)?j.filter(x=>Number.isFinite(x.latitude)&&Number.isFinite(x.longitude)):[];rrReportsAt=Date.now()}).catch(()=>{rrReportsPromise=null});
+    if(!rrReportsPromise)rrReportsPromise=fetch('https://mishbgyzhswkiccvwnpi.supabase.co/rest/v1/road_reports?select=id,report_type,latitude,longitude,created_at,expires_at&expires_at=gt.'+encodeURIComponent(new Date().toISOString())+'&order=created_at.desc&limit=120',{headers:{apikey:'sb_publishable_jVpZFihicDaNDx1CPEQabA_ryiCqOq9',Authorization:'Bearer sb_publishable_jVpZFihicDaNDx1CPEQabA_ryiCqOq9'},signal:AbortSignal.timeout(4000)}).then(r=>r.ok?r.json():[]).then(j=>{rrReports=Array.isArray(j)?j.filter(x=>Number.isFinite(x.latitude)&&Number.isFinite(x.longitude)):[];rrReportsAt=Date.now()}).catch(()=>{rrReportsPromise=null});
     await Promise.race([rrReportsPromise,new Promise(r=>setTimeout(r,2500))]);
     const[o2,...xs]=(await bounded(c.rest,1800))||[[]];if(tok!==lrTok)return;
     const all=[d[0],s2[0]],key=r=>Math.round(r.distance/25)+'_'+Math.round(r.duration/20),seen=all.map(key);
