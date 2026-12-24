@@ -44,8 +44,8 @@ body.mobile-ui.riding #manDist{font-size:25px!important}
 body.mobile-ui.riding #hudVoice{display:none!important}
 body.mobile-ui.riding #hud>div:last-child{left:8px!important;right:8px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 8px)!important;width:auto!important}
 body.mobile-ui.riding #hud>div:last-child>div{padding:9px!important}
-body.mobile-ui.riding #hud .grid.grid-cols-4{grid-template-columns:1fr 1fr!important;gap:6px!important;align-items:center!important}
-body.mobile-ui.riding #hud .grid.grid-cols-4>div:first-child,body.mobile-ui.riding #hud .grid.grid-cols-4>div:nth-child(4){display:none!important}
+body.mobile-ui.riding #hud .grid.grid-cols-4{grid-template-columns:1fr 1fr 1fr!important;gap:6px!important;align-items:center!important}
+body.mobile-ui.riding #hud .grid.grid-cols-4>div:nth-child(4){display:none!important}
 body.mobile-ui.riding #hud .grid.grid-cols-4 .num{font-size:23px!important}
 body.mobile-ui.riding #hud .grid.grid-cols-4 .eyebrow{font-size:9px!important}
 body.mobile-ui.riding #hud .mt-3.h-1\.5{margin-top:6px!important}
@@ -291,7 +291,6 @@ button{cursor:pointer;font:inherit;color:inherit}
               <span class="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md bg-emerald-400/15 text-emerald-300" id="insightIcon"></span>
               <span class="min-w-0 flex-1"><span class="eyebrow block">Joe insight</span><span id="insightText" class="mt-0.5 block text-[12.5px] leading-snug text-slate-200"></span></span>
             </button>
-            <button id="savedRoutesBtn" class="btn-ghost mt-2 w-full justify-start" data-act="savedRoutes">Saved routes · this device only</button>
             <button id="avoidedBtn" class="btn-ghost mt-2 w-full justify-start" data-act="rr-list-avoided">Avoided road segments · this device</button>
           </div>
 
@@ -542,22 +541,27 @@ const RDEF={
  safest:{id:'safest',name:'Safest Streets',hex:'#fbbf24',speed:14,icon:'shield',rough:.36},
  balanced:{id:'balanced',name:'Balanced · Fast + Safe',hex:'#a78bfa',speed:16.5,icon:'route',rough:.40}
 };
-const FIRSTRUN=store.get('coins',null)===null;if(FIRSTRUN)store.set('coins',400);
+const savedCoins=store.get('rr_coins_v1',store.get('coins',null)),FIRSTRUN=savedCoins===null;if(FIRSTRUN)store.set('rr_coins_v1',400);
 const state={A:'benj',B:'ari',pin:null,routes:[],active:'fastest',tab:'map',
-  coins:store.get('coins',400),streak:store.get('streak',4),lastRide:null,mult:store.get('mult',20),follow:false,
+  coins:savedCoins===null?400:savedCoins,streak:store.get('streak',4),lastRide:null,mult:store.get('mult',20),follow:false,
   voice:store.get('voice',true),sfx:store.get('sfx',true),lang:store.get('lang','en'),compact:false};
 const EXTRA={};const endpoint=id=>id==='pin'?state.pin:(poi(id)||EXTRA[id]);
-/* ---- personal road-segment avoidance (this device only) ----
-   A segment is one OSM way between two junctions, identified by its node pair
-   (or, for tile geometry, its rounded endpoints). Matching is by segment, never
-   by street name, so avoiding one stretch does not ban a whole named road. */
+/* ---- personal road avoidance (this device only) ----
+   A selection stores the complete geometry of matching named OSM ways. Route
+   candidates are rejected when their geometry overlaps any stored road extent. */
 const rrSegKey=(a,b)=>{const k=p=>Math.round(p[0]*1e5)+'_'+Math.round(p[1]*1e5);const x=k(a),y=k(b);return x<y?x+'>'+y:y+'>'+x};
 const rrReadAvoided=()=>{try{const v=JSON.parse(localStorage.getItem('rr_avoided_segments')||'[]');return Array.isArray(v)?v.filter(s=>s&&typeof s.key==='string'&&s.key.length<=80&&Array.isArray(s.pts)&&s.pts.length>=2).slice(0,60):[]}catch(e){return[]}};
 const rrWriteAvoided=list=>{try{localStorage.setItem('rr_avoided_segments',JSON.stringify(list.slice(0,60)))}catch(e){}};
 let rrAvoided=rrReadAvoided();
 let rrAvoidedKeySet=null;
-function rrAvoidedKeys(){if(!rrAvoidedKeySet){rrAvoidedKeySet=new Set();for(const s of rrAvoided){rrAvoidedKeySet.add(s.key);for(let i=1;i<s.pts.length;i++)rrAvoidedKeySet.add(rrSegKey(s.pts[i-1],s.pts[i]))}}return rrAvoidedKeySet}
-function rrSegNearAvoided(a,b){if(!rrAvoided.length)return false;return rrAvoidedKeys().has(rrSegKey(a,b))}
+function rrAvoidedKeys(){if(!rrAvoidedKeySet)rrAvoidedKeySet=new Set(rrAvoided.map(s=>s.key));return rrAvoidedKeySet}
+function rrSegNearAvoided(a,b){
+  if(!rrAvoided.length)return false;
+  if(rrAvoidedKeys().has(rrSegKey(a,b)))return true;
+  const project=point=>proj(point[0],point[1]),distance=(p,x,y)=>{const dx=y[0]-x[0],dy=y[1]-x[1],len=dx*dx+dy*dy,t=len?clamp(((p[0]-x[0])*dx+(p[1]-x[1])*dy)/len,0,1):0;return Math.hypot(p[0]-x[0]-t*dx,p[1]-x[1]-t*dy)};
+  const A=project(a),B=project(b);
+  return rrAvoided.some(road=>{const lines=Array.isArray(road.pts?.[0]?.[0])?road.pts:[road.pts||[]];return lines.some(line=>line.some((point,i)=>{if(i===0)return false;const U=project(line[i-1]),V=project(point),dx=B[0]-A[0],dy=B[1]-A[1],ux=V[0]-U[0],uy=V[1]-U[1],den=Math.hypot(dx,dy)*Math.hypot(ux,uy);return den>0&&Math.abs((dx*ux+dy*uy)/den)>.72&&Math.min(distance(A,U,V),distance(B,U,V),distance(U,A,B),distance(V,A,B))<.2}))});
+}
 function rrAddAvoided(seg){if(!seg||!seg.key)return false;if(rrAvoided.some(s=>s.key===seg.key))return false;rrAvoided=[seg,...rrAvoided].slice(0,60);rrAvoidedKeySet=null;rrWriteAvoided(rrAvoided);return true}
 function rrRemoveAvoided(key){rrAvoided=rrAvoided.filter(s=>s.key!==key);rrAvoidedKeySet=null;rrWriteAvoided(rrAvoided)}
 /* Community hazard reports (public, unverified). Loaded once, cached, and used
@@ -728,6 +732,8 @@ function zoomCenter(f){const r=viewRect();cancelTween();zoomAt(r.left+r.width/2,
 
 function drawRoutes(){
   const g=$('#routes');let h='';
+  const highlighted=[...rrAvoided,...(rrPendingSeg&&!rrAvoided.some(s=>s.key===rrPendingSeg.key)?[rrPendingSeg]:[])];
+  highlighted.forEach(road=>{const lines=Array.isArray(road.pts?.[0]?.[0])?road.pts:[road.pts||[]];lines.forEach(line=>{const points=line.map(point=>proj(point[0],point[1]));if(points.length>1)h+=`<path d="${pathD(points)}" class="route-line" stroke="#fb7185" data-sw="10" opacity=".9" style="filter:drop-shadow(0 0 6px #fb7185);pointer-events:none"/>`})});
   const order=state.routes.filter(r=>!r.pending&&(r.real||!document.body.classList.contains('realmap'))).sort((a,b)=>(a.id===state.active)-(b.id===state.active));
   for(const r of order){const on=r.id===state.active,d=pathD(r.pts);
     h+=`<g class="rt ${on?'on':'off'}" data-route="${r.id}"><path d="${d}" class="route-line hit" stroke="transparent" data-sw="24"/>`;
@@ -776,21 +782,25 @@ svg.addEventListener('wheel',e=>{e.preventDefault();cancelTween();state.follow=f
    cached OSM tiles and offer to blacklist exactly that segment. */
 async function rrPickRoadSegment(lat,lng){
   try{
-    const ti=Math.floor(lat/TILE),tj=Math.floor(lng/TILE),errs=[];
-    const tile=await fetchTile(ti,tj,errs);if(!tile)return null;
+    const ti=Math.floor(lat/TILE),tj=Math.floor(lng/TILE),tile=await fetchTile(ti,tj,[]);
+    if(!tile)return null;
     const p=proj(lat,lng);let best=null,bd=1e9;
     const dseg=(a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy,t=L?clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L,0,1):0;return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)};
     for(const w of tile){if(p[0]<w.bb[0]-1.2||p[0]>w.bb[2]+1.2||p[1]<w.bb[1]-1.2||p[1]>w.bb[3]+1.2)continue;for(let i=1;i<w.g.length;i++){const d=dseg(w.g[i-1],w.g[i]);if(d<bd){bd=d;best={w,i}}}}
-    if(!best||bd>1.2)return null;
-    const a=rate(best.w.t),segPts=[best.w.ll[best.i-1],best.w.ll[best.i]];
-    return{name:a?a.name:'Unnamed road',hw:a?a.hw:'',key:rrSegKey(segPts[0],segPts[1]),pts:segPts,lat,lng};
+    if(!best||bd>1.2||!best.w.id)return null;
+    const attrs=rate(best.w.t),name=attrs?.name||'Unnamed road',key='way:'+best.w.id;
+    const payload=await jf(`/api/osm/road?id=${best.w.id}&name=${encodeURIComponent(name)}`,{headers:{accept:'application/json'}},22000);
+    const ways=Array.isArray(payload.ways)?payload.ways:[];
+    const pts=ways.filter(w=>w.name===name).map(w=>w.points).filter(p=>p?.length>1);
+    if(!pts.length)return null;
+    return{name,hw:attrs?.hw||'',key,wayIds:ways.filter(w=>w.name===name).map(w=>w.id),pts,lat,lng};
   }catch(e){return null}
 }
 let rrPendingSeg=null;
 function rrOpenSegmentModal(seg){
-  rrPendingSeg=seg;
+  rrPendingSeg=seg;drawRoutes();
   const already=rrAvoided.some(s=>s.key===seg.key);
-  openModal(`<div class="p-5"><div class="eyebrow">Road segment</div><h3 class="font-display mt-1 text-[22px] font-bold leading-tight">${esc(seg.name)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">This is the exact mapped segment you tapped — not the whole street. Blacklisting avoids only this stretch, on this device, forever until you remove it.</p><div class="mt-4 grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Close</button>${already?`<button class="btn-neon" data-act="rr-unavoid" data-key="${esc(seg.key)}">Remove avoidance</button>`:`<button class="btn-neon" data-act="rr-avoid">Blacklist this segment</button>`}</div><button class="btn-ghost mt-2 w-full" data-act="rr-pin-here" data-lat="${seg.lat}" data-lng="${seg.lng}">Drop destination pin here instead</button><button class="btn-ghost mt-2 w-full" data-act="rr-list-avoided">View avoided segments (${rrAvoided.length})</button></div>`);
+  openModal(`<div class="p-5"><div class="eyebrow">Full named OSM road · ${seg.pts.reduce((n,line)=>n+line.length,0)} mapped points</div><h3 class="font-display mt-1 text-[22px] font-bold leading-tight">${esc(seg.name)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">The red map highlight shows the full mapped extent of every matching OSM way with this road name. Blacklisting excludes this road extent from every route mode on this device.</p><div class="mt-4 grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Close</button>${already?`<button class="btn-neon" data-act="rr-unavoid" data-key="${esc(seg.key)}">Remove avoidance</button>`:`<button class="btn-neon" data-act="rr-avoid">Blacklist whole road</button>`}</div><button class="btn-ghost mt-2 w-full" data-act="rr-pin-here" data-lat="${seg.lat}" data-lng="${seg.lng}">Drop destination pin here instead</button><button class="btn-ghost mt-2 w-full" data-act="rr-list-avoided">View avoided segments (${rrAvoided.length})</button></div>`);
 }
 function rrOpenAvoidedList(){
   openModal(`<div class="p-5"><div class="eyebrow">This device only</div><h3 class="font-display mt-1 text-[22px] font-bold">Avoided road segments</h3><p class="mt-2 text-[12px] leading-snug text-slate-400">Personal avoidance is separate from community hazard reports and from RideRouter's own safety penalties. Removing a segment lets routing use it again.</p><div class="mt-3 flex flex-col gap-2">${rrAvoided.length?rrAvoided.map(s=>`<div class="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3"><div class="min-w-0 flex-1"><b class="block truncate text-[13px]">${esc(s.name||'Road segment')}</b><span class="text-[11px] text-slate-500">exact segment · saved ${s.at?new Date(s.at).toLocaleDateString():''}</span></div><button class="btn-ghost !px-2.5 !py-2" data-act="rr-unavoid" data-key="${esc(s.key)}">Remove</button></div>`).join(''):'<p class="rounded-lg border border-slate-800 p-3 text-[12px] text-slate-400">No avoided segments yet. Tap a road on the map, then choose “Blacklist this segment”.</p>'}</div><button class="btn-ghost mt-3 w-full" data-act="closeModal">Close</button></div>`);
@@ -1018,8 +1028,8 @@ function confetti(n=150){
     if(alive&&now-t0<3400)requestAnimationFrame(step);else c.clearRect(0,0,innerWidth,innerHeight)})(t0);
 }
 function openModal(html){$('#modalBody').innerHTML=html;$('#modal').hidden=false;setTimeout(()=>{const f=$('#modalBody input,#modalBody button');f&&f.focus&&f.focus({preventScroll:true})},60)}
-function closeModal(){$('#modal').hidden=true;$('#modalBody').innerHTML=''}
-function updateCoinUI(){$('#coinBal').textContent=fmt(state.coins);store.set('coins',state.coins)}
+function closeModal(){$('#modal').hidden=true;$('#modalBody').innerHTML='';rrPendingSeg=null;drawRoutes()}
+function updateCoinUI(){$('#coinBal').textContent=fmt(state.coins);store.set('rr_coins_v1',state.coins);store.set('coins',state.coins)}
 function countUp(el,to,ms=1100,pre='',suf=''){if(!el)return;const t0=performance.now();const step=now=>{const p=clamp((now-t0)/ms,0,1);el.textContent=pre+fmt(to*ease(p))+suf;if(p<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
 
 /* ============================================================
@@ -1249,12 +1259,12 @@ function spark(vals,idx){
 }
 function rideLoop(now){
   if(!ride)return;const R=ride,r=R.r,dt=Math.min(.1,(now-R.last)/1000);R.last=now;
-  if(R.mode==='live'){const fresh=R.gpsAt&&now-R.gpsAt<7000&&Number.isFinite(R.gpsSpeed),target=fresh?R.gpsSpeed:0,a=1-Math.exp(-dt*(fresh?2.8:.5));R.speed=Number.isFinite(R.speed)?lerp(R.speed,target,a):target;R.s=Math.max(R.s,Math.min(r.len,R.liveS));R.sec+=dt}else{R.speed=lerp(R.speed,Math.max(8,r.speed+Math.sin(now/1700)*1.5+Math.sin(now/530)*.5),.04);
+  if(R.mode==='live'){const fresh=R.gpsAt&&now-R.gpsAt<7000&&Number.isFinite(R.gpsSpeed);R.speed=fresh?R.gpsSpeed:0;R.s=Math.max(R.s,Math.min(r.len,R.liveS));R.sec+=dt}else{R.speed=lerp(R.speed,Math.max(8,r.speed+Math.sin(now/1700)*1.5+Math.sin(now/530)*.5),.04);
   R.s=Math.min(r.len,R.s+R.speed/3600*dt*R.mult*PX/TORT);R.sec+=dt*R.mult;}
-  const P=pointAt(r,R.s),f=R.s/r.len,rd=$('#rdr');
-  if(rd){rd.dataset.x=P.x.toFixed(1);rd.dataset.y=P.y.toFixed(1);rd.setAttribute('transform',`translate(${P.x.toFixed(1)} ${P.y.toFixed(1)}) scale(${(1/cam.k).toFixed(4)})`);$('#rdrA').setAttribute('transform',`rotate(${P.ang.toFixed(0)})`)}
+  const P=pointAt(r,R.s),f=R.s/r.len,rd=$('#rdr'),gpsFresh=R.mode==='live'&&R.gpsPoint&&now-R.gpsAt<7000,displayP=gpsFresh?{x:R.gpsPoint[0],y:R.gpsPoint[1],ang:P.ang}:P;
+  if(rd){rd.dataset.x=displayP.x.toFixed(1);rd.dataset.y=displayP.y.toFixed(1);rd.setAttribute('transform',`translate(${displayP.x.toFixed(1)} ${displayP.y.toFixed(1)}) scale(${(1/cam.k).toFixed(4)})`);$('#rdrA').setAttribute('transform',`rotate(${displayP.ang.toFixed(0)})`)}
   let i=0;while(i<r.cum.length-1&&r.cum[i+1]<=R.s)i++;$('#trail').setAttribute('d',pathD([...r.pts.slice(0,i+1),[P.x,P.y]]));
-  if(state.follow&&!tw){const rc=viewRect(),rad=P.ang*Math.PI/180,look=12,fx=P.x+Math.sin(rad)*look,fy=P.y-Math.cos(rad)*look,rideZoom=innerWidth<=640?15:12.5;setCam(lerp(cam.tx,rc.width/2-fx*cam.k,.16),lerp(cam.ty,rc.height*.52-fy*cam.k,.16),lerp(cam.k,rideZoom,.06))}
+  if(state.follow&&!tw){const rc=viewRect(),rad=displayP.ang*Math.PI/180,look=12,fx=displayP.x+Math.sin(rad)*look,fy=displayP.y-Math.cos(rad)*look,rideZoom=innerWidth<=640?15:12.5;setCam(lerp(cam.tx,rc.width/2-fx*cam.k,.24),lerp(cam.ty,rc.height*.52-fy*cam.k,.24),lerp(cam.k,rideZoom,.06))}
   const mi=Math.max(0,r.man.findIndex(m=>m.s>R.s+4)),nm=r.man[mi],dist=Math.max(0,(nm.s-R.s)/PX*TORT);
   if(mi>0&&nm.dir!=='end'){if(dist<.4&&!R.ann.has(mi+'a')){R.ann.add(mi+'a');speakMan(nm,dist,true)}
     if(dist<.06&&!R.ann.has(mi+'b')){R.ann.add(mi+'b');sfx.turn();speakMan(nm,dist,false)}}
@@ -1263,8 +1273,9 @@ function rideLoop(now){
     if(ahead<=0&&!R.holes.has(hi)){R.holes.add(hi);try{navigator.vibrate&&navigator.vibrate(70)}catch(e){}}});
   if(now-(R.pinAt||0)>2000){R.pinAt=now;proximityCheck(P.x,P.y);routePassCheck()}
   if(now-R.hudAt>110){R.hudAt=now;
-    const left=(r.len-R.s)/PX*TORT,idx=Math.min(r.trace.length-1,Math.floor(f*(r.trace.length-1)));
-    $('#hSpeed').textContent=Math.round(R.speed);$('#hLeft').textContent=left.toFixed(1);$('#hEta').textContent=Math.max(1,Math.round(left/Math.max(R.speed,8)*60));$('#hBar').style.width=(f*100).toFixed(1)+'%';
+    if(R.mode==='live'&&now-(R.speedSampleAt||0)>1000){R.speedSampleAt=now;R.speedWindow=(R.speedWindow||[]).filter(sample=>now-sample.at<30000);R.speedWindow.push({at:now,speed:R.speed});R.avgSpeed=R.speedWindow.reduce((sum,sample)=>sum+sample.speed,0)/R.speedWindow.length}
+    const left=(r.len-R.s)/PX*TORT,idx=Math.min(r.trace.length-1,Math.floor(f*(r.trace.length-1))),etaSpeed=R.mode==='live'?(R.avgSpeed||R.speed):R.speed;
+    $('#hSpeed').textContent=R.mode==='live'?R.speed.toFixed(1):Math.round(R.speed);$('#hLeft').textContent=left.toFixed(1);$('#hEta').textContent=etaSpeed>=3?Math.max(1,Math.round(left/etaSpeed*60)):'--';$('#hBar').style.width=(f*100).toFixed(1)+'%';
     if(R.mode==='live'){R.lt.push(R.jit);$('#hJit').textContent=R.jit.toFixed(1);spark(R.lt,R.lt.length-1)}else{$('#hJit').textContent=r.trace[idx].toFixed(1);spark(r.trace,idx)}
     $('#manIcon').innerHTML=ic(DIRICON[nm.dir]||'straight','h-8 w-8');$('#manDist').textContent=dist<1?`${Math.max(10,Math.round(dist*100)*10)} m`:`${dist.toFixed(1)} km`;
     $('#manText').textContent=nm.text;const nx=r.man[mi+1];$('#manThen').textContent=nx?`Then: ${nx.text}`:'You are on the last stretch';}
@@ -1330,7 +1341,7 @@ function localAnswer(q,it){
   if(/best time|when to ride|เวลาที่ดี|เวลาปั่น|เช้า|เย็น|กลางคืน|night|morning|evening/i.test(s))return th?'ปั่นจักรยานในกรุงเทพฯ เวลาที่ดีคือเช้าตรู่ (ก่อน 7 โมง) หรือเย็น (หลัง 5 โมงเย็น) เพื่อหลีกเลี่ยงรถติดและแดดจัด':'The best times to cycle in Bangkok are early morning (before 7am) or evening (after 5pm) to avoid heavy traffic and harsh sun.';
   if(/how to lock|lock bike|ล็อคจักรยาน|ล็อคบิ๊กไบค์|secure|ปลอดภัยจอด/i.test(s))return th?'ใช้ล็อค U-lock หรือล็อตโซ่หนัก ล็อคทั้งเฟรมและล้อหน้ากับเสาไฟหรือราวจักรยาน จอดในพื้นที่มีแสงสว่างและคนพลุกพล่าน':'Use a U-lock or heavy chain lock. Lock both the frame and front wheel to a bike rack or sturdy post. Park in well-lit, busy areas.';
   if(/where to ride|ที่ไหนดี|เส้นทางจักรยาน|จักรยานเส้นทาง|สวนลุมพินี|ลุมพินี|benjakitti|เบญจกิติ|bangkok bike path/i.test(s))return th?'สวนลุมพินีและสวนเบญจกิติเป็นสวนที่มีชื่อในกรุงเทพฯ แต่ผมยืนยันสภาพทางจักรยานหรือร่มเงาปัจจุบันไม่ได้ ตรวจป้ายและเส้นทางที่เปิดให้ใช้ก่อนเข้า':'Lumphini and Benjakitti are mapped Bangkok parks, but I cannot confirm current cycling access or shade. Check local signs and access before riding through.';
-  if(/pothole|หลุม|bump|ขรุขระ|ถนนพัง/i.test(s))return th?'เลือก Report issue เพื่อบันทึกร่างปัญหาไว้ในอุปกรณ์เท่านั้น ขณะนี้ยังไม่มีระบบลงชื่อเข้าใช้และตรวจสอบเพื่อเผยแพร่รายงาน':'Choose Report issue to save a draft on this device. Reports are not published because sign-in and moderation are not available yet.';
+  if(/pothole|หลุม|bump|ขรุขระ|ถนนพัง/i.test(s))return th?'หยุดในที่ปลอดภัยก่อน แล้วแตะ Report issue เพื่อส่งตำแหน่งและประเภทปัญหาให้ผู้ขี่คนอื่น รายงานจากชุมชนยังไม่ได้รับการตรวจสอบ':'Stop somewhere safe, then tap Report issue to publish the location and issue type for other riders. Community reports are unverified.';
   if(/route|เส้นทาง|safest|ปลอดภัยที่สุด|fastest|เร็วที่สุด|scenic|วิวสวย/i.test(s)){if(!r)return th?'เลือกจุดเริ่มต้นและปลายทางก่อน แล้วผมจะเปรียบเทียบเส้นทางให้':'Pick a start and destination first, then I can compare the routes.';return th?`เส้นทาง ${r.name}: ${r.km.toFixed(1)} กม. ประมาณ ${r.mins} นาที ${insightFor(r)}`:`${r.name}: ${r.km.toFixed(1)} km, about ${r.mins} minutes. ${insightFor(r)}`;}
   if(/start|เริ่ม|begin|navigate/i.test(s)){if(!r)return th?'เลือกจุดเริ่มต้นและปลายทางก่อน':'Pick a start and destination first.';return th?`เริ่ม ${r.name}: ${r.km.toFixed(1)} กม. ประมาณ ${r.mins} นาที ผมจะบอกทางเลี้ยวและหลุมบนถนนระหว่างขี่`:`Starting ${r.name}: ${r.km.toFixed(1)} km, about ${r.mins} minutes. I will call out turns and potholes as you ride.`;}
   if(/safe|ปลอดภัย|danger|อันตราย|night|กลางคืน/i.test(s))return th?'เส้นทางใช้ข้อมูล OpenStreetMap ที่มี เช่น ประเภทถนน ทางจักรยาน พื้นผิว และจุดควบคุมจราจร แต่ข้อมูลอาจไม่ครบและไม่ได้ยืนยันความปลอดภัย สวมหมวกและใช้ไฟตอนกลางคืน':'Routes use available OpenStreetMap road, cycling-facility, surface and traffic-control tags. Coverage can be incomplete; this is not a safety guarantee. Wear a helmet and use lights at night.';
@@ -1350,7 +1361,7 @@ function localAnswer(q,it){
   if(/rule|law|กฎ|หมาย|police|ตำรวจ|sidewalk|ทางเท้า/.test(s))return th?'จักรยานควรขี่บนถนน ไม่ใช่ทางเท้า ขี่ตามทิศจราจร ให้สัญญาณมือ ผมยืนยันทางกฎหมายไม่ได้ ตรวจป้ายในพื้นที่':'Bicycles should ride on the road, not the footpath, though enforcement varies. Ride with traffic and signal turns. I cannot give a legal guarantee — check local signage.';
   if(/crosswalk|ทางม้าลาย|intersection|แยก|red light|ไฟแดง|big crossing/.test(s))return th?'ข้อมูลไฟจราจรและทางข้ามจาก OpenStreetMap อาจช่วยประเมินเส้นทางเมื่อมีการแมปไว้ แต่ข้อมูลอาจไม่ครบ และไม่มีข้อมูลเวลารอสัญญาณ':'Mapped traffic signals and crossings can inform route comparisons when present, but coverage is incomplete and no signal-wait times are available.';
   if(/price|cost|how much|ราคา|เท่าไหร่|บาท|coin price/.test(s))return th?'ไฟจักรยาน 850 เหรียญ ล็อค 1,100 เหรียญ หมวกคาร์บอน 4,200 เหรียญ เสื้อกันฝน 600 เหรียญ ขาจักรยาน 480 เหรียญ ขวดน้ำ 350 เหรียญ แลกที่ร้าน The 2nd Bike ถนนจาน':'Lights 850 coins, a lock 1,100, the carbon helmet 4,200, a rain poncho 600, a phone mount 480 and a bottle 350. Redeem at The 2nd Bike on Chan Road.';
-  if(/report|แจ้ง|ปัญหา|เสีย|ร้องเรียน|violation/.test(s))return th?'เลือก Report issue เพื่อบันทึกร่างไว้ในอุปกรณ์เท่านั้น ยังไม่เผยแพร่รายงาน':'Choose Report issue to save a draft on this device. The report is not published.';
+  if(/report|แจ้ง|ปัญหา|เสีย|ร้องเรียน|violation/.test(s))return th?'หยุดในที่ปลอดภัย แล้วแตะ Report issue เพื่อส่งตำแหน่งและประเภทปัญหาให้ผู้ขี่คนอื่น รายงานจากชุมชนยังไม่ได้รับการตรวจสอบ':'Stop somewhere safe and tap Report issue to publish the location and issue type for other riders. Community reports are unverified.';
   if(/bring|equip|what should|เตรียม|ต้องใช้|gear checklist/.test(s))return th?'เตรียม: หมวกกันน็อค ไฟหน้า/ท้าย ล็อค ยางในสำรอง ช้อนงัดยาง สูบมือ น้ำดื่ม และเสื้อกันฝนตัวพับได้':'Bring: a helmet, front and rear lights, a lock, a spare tube, tyre levers, a mini-pump, water and a packable rain jacket.';
   if(/how do i get|direction|how to go|ไปไง|ไปยังไง|เส้นทางไป|navigate to/.test(s))return th?'เลือกจุดเริ่มต้นและปลายทางในแผนที่ แล้ว RideRouter จะเปรียบเทียบเส้นทางเร็วที่สุด ปลอดภัยที่สุด และเขียวที่สุดให้':'Set a start and destination on the map and RideRouter will compare the fastest, safest and greenest routes for you.';
   if(/e-?bike|electric bike|battery|motor|scooter|แบต|จักรยานไฟฟ้า/i.test(s))return th?'จักรยานไฟฟ้าเหมาะกับระยะไกลและความร้อนกรุงเทพฯ แต่ต้องชาร์จให้พอ ตรวจแบตก่อนออก ระวังน้ำท่วมขัง ใช้โหมดต่ำเพื่อยืดระยะทาง และไม่ควรล็อคแบตทิ้งไว้ข้างนอก':'E-bikes help with distance and Bangkok heat, but plan charging. Check the battery before you leave, avoid flooded roads, and use a lower assist mode to stretch range. Do not leave the battery locked outside in the sun.';
@@ -1408,7 +1419,7 @@ async function botSend(q){
   while(true){const{done,value}=await reader.read();if(done)break;full+=dec.decode(value,{stream:true});el.textContent=full;$('#botMsgs').scrollTop=1e6;}
   if(!full.trim())throw new Error('Gemini returned an empty answer.');ok=true;finish(full.trim())}catch(e){ok=false;aiError=e instanceof Error?e.message:'AI request failed.'}
   if(!ok){
-    const t=aiError|| (it?'Here is what I can do in the app itself: '+localAnswer(q,it):'Joe could not get a reply from Gemini. Please try again shortly.');
+    const t=aiError?`${localAnswer(q,it)}\n\nAI service detail: ${aiError}`:localAnswer(q,it);
     el.textContent='';streamLocal(el,t,()=>finish(t));
   }
 }
@@ -1581,14 +1592,14 @@ const TKEEP=['highway','name','name:en','ref','maxspeed','maxspeed:forward','lan
 let idbP;const idb=()=>idbP||(idbP=new Promise(res=>{try{const r=indexedDB.open('rr_tiles',1);r.onupgradeneeded=()=>r.result.createObjectStore('t');r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}}));
 async function idbGet(k){const d=await idb();return d?new Promise(res=>{try{const q=d.transaction('t').objectStore('t').get(k);q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)}catch(e){res(null)}}):null}
 async function idbSet(k,v){const d=await idb();if(d)try{d.transaction('t','readwrite').objectStore('t').put(v,k)}catch(e){}}
-const hydrate=ws=>ws.map(w=>{const g=w.g.map(p=>proj(p[0],p[1]));let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;g.forEach(q=>{x0=Math.min(x0,q[0]);y0=Math.min(y0,q[1]);x1=Math.max(x1,q[0]);y1=Math.max(y1,q[1])});return{t:w.t,g,ll:w.g,bb:[x0,y0,x1,y1]}});
+const hydrate=ws=>ws.map(w=>{const g=w.g.map(p=>proj(p[0],p[1]));let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;g.forEach(q=>{x0=Math.min(x0,q[0]);y0=Math.min(y0,q[1]);x1=Math.max(x1,q[0]);y1=Math.max(y1,q[1])});return{id:w.id,t:w.t,g,ll:w.g,bb:[x0,y0,x1,y1]}});
 function fetchTile(ti,tj,errs){
   const key=ti+'_'+tj;if(TILES.has(key))return TILES.get(key);
 const pad=.0004,south=ti*TILE-pad,west=tj*TILE-pad,north=(ti+1)*TILE+pad,east=(tj+1)*TILE+pad;
-  const pr=(async()=>{const c=await idbGet('v5_'+key);if(c&&Date.now()-c.t<6048e5)return hydrate(c.w);
+  const pr=(async()=>{const c=await idbGet('v6_'+key);if(c&&Date.now()-c.t<6048e5)return hydrate(c.w);
   let j;try{const params=new URLSearchParams({south:south.toFixed(5),west:west.toFixed(5),north:north.toFixed(5),east:east.toFixed(5)});j=await jf(`/api/osm?${params.toString()}`,{method:'GET',headers:{accept:'application/json'}},4200)}catch(proxyError){errs.push('RideRouter OSM proxy: '+((proxyError&&proxyError.message)||'unavailable'));throw proxyError}
-    const isNode=x=>x.type==='node',sig=[],cros=[],stops=[];(j.elements||[]).filter(isNode).forEach(x=>{const la=+x.lat,ln=+x.lon,ht=(x.tags||{}).highway;if(ht==='traffic_signals')sig.push([la,ln]);else if(ht==='crossing')cros.push([la,ln]);else if(ht==='stop'||ht==='give_way')stops.push([la,ln])});const hasNear=(list,la,ln,pad2)=>list.some(([a,b])=>Math.abs(a-la)<=pad2&&Math.abs(b-ln)<=pad2),near=(la,ln,pad2)=>({sig:hasNear(sig,la,ln,pad2),cro:hasNear(cros,la,ln,pad2),stop:hasNear(stops,la,ln,pad2)});const w=j.elements.filter(x=>x.geometry&&x.geometry.length>1).map(x=>{const t={};TKEEP.forEach(k=>{if(x.tags&&x.tags[k]!=null)t[k]=x.tags[k]});let ns=0,nc=0,nt=0;x.geometry.forEach(p=>{const v=near(+p.lat,+p.lon,.0006);if(v.sig)ns++;if(v.cro)nc++;if(v.stop)nt++});if(ns)t._signals=ns;if(nc)t._crossings=nc;if(nt)t._stops=nt;return{t,g:x.geometry.map(p=>[+p.lat.toFixed(5),+p.lon.toFixed(5)])}});
-    idbSet('v5_'+key,{t:Date.now(),w});return hydrate(w)})();
+    const isNode=x=>x.type==='node',sig=[],cros=[],stops=[];(j.elements||[]).filter(isNode).forEach(x=>{const la=+x.lat,ln=+x.lon,ht=(x.tags||{}).highway;if(ht==='traffic_signals')sig.push([la,ln]);else if(ht==='crossing')cros.push([la,ln]);else if(ht==='stop'||ht==='give_way')stops.push([la,ln])});const hasNear=(list,la,ln,pad2)=>list.some(([a,b])=>Math.abs(a-la)<=pad2&&Math.abs(b-ln)<=pad2),near=(la,ln,pad2)=>({sig:hasNear(sig,la,ln,pad2),cro:hasNear(cros,la,ln,pad2),stop:hasNear(stops,la,ln,pad2)});const w=j.elements.filter(x=>x.geometry&&x.geometry.length>1).map(x=>{const t={};TKEEP.forEach(k=>{if(x.tags&&x.tags[k]!=null)t[k]=x.tags[k]});let ns=0,nc=0,nt=0;x.geometry.forEach(p=>{const v=near(+p.lat,+p.lon,.0006);if(v.sig)ns++;if(v.cro)nc++;if(v.stop)nt++});if(ns)t._signals=ns;if(nc)t._crossings=nc;if(nt)t._stops=nt;return{id:x.id,t,g:x.geometry.map(p=>[+p.lat.toFixed(5),+p.lon.toFixed(5)])}});
+    idbSet('v6_'+key,{t:Date.now(),w});return hydrate(w)})();
   TILES.set(key,pr);pr.catch(()=>TILES.delete(key));return pr}
 /* Start loading road tiles for the first routes while the alternatives are still being planned */
 function corridor(rts,neighbors=true){const ks=new Map();rts.forEach(r=>sample(r,240).forEach(([la,ln])=>{const a=Math.floor(la/TILE),b=Math.floor(ln/TILE),fa=la/TILE-a,fb=ln/TILE-b,da=fa<.32?-1:fa>.68?1:0,db=fb<.32?-1:fb>.68?1:0,offsets=neighbors?[[0,0],[da,0],[0,db],[da,db]]:[[0,0]];offsets.forEach(([i,j])=>ks.set((a+i)+'_'+(b+j),[a+i,b+j]))}));return[...ks.values()]}
@@ -1713,14 +1724,14 @@ async function loadReal(fit){
   try{
     const c=fetchCands(A,B),[d,s2,sp]=await Promise.all([c.dp,c.s2p,c.sp]);if(tok!==lrTok)return;
     if(d[0].distance>30000)throw new Error('too far');
-    const fast=mkReal('fastest',d[0],A,B,sp,0);let scen=mkReal('scenic',s2[0],A,B,sp,1);
+    let fast=mkReal('fastest',d[0],A,B,sp,0);let scen=mkReal('scenic',s2[0],A,B,sp,1);
     const pend={...RDEF.safest,A,B,pts:[],cum:[0],len:0,km:0,mins:0,pending:true,real:true,holes:[],trace:[],man:[],elev:null,gain:null,shade:null,flyovers:null,lanes:{bike:[],speed:[],traffic:[]},safety:0,lanePct:0};
     if(state.active==='safest')state.active='scenic';
     state.loading='';state.routes=[fast,scen,pend];state.routes.forEach(r=>r.delta=r.mins-fast.mins);
     renderCards();drawRoutes();typeInsight();setTimeout(scrollToActive,30);if(fit)fitView(allPts(),800);
     const bounded=(promise,ms)=>Promise.race([promise,new Promise(resolve=>setTimeout(()=>resolve(null),ms))]);prefetch([d[0],s2[0]]);const sr=safeRoute(A,B,[d[0],s2[0]]).catch(e=>{console.error(e);return null});elevInto(fast,d[0]);
     /* Load community hazard reports before scoring so they can inform Safety. */
-    if(!rrReportsPromise)rrReportsPromise=fetch('https://mishbgyzhswkiccvwnpi.supabase.co/rest/v1/road_reports?select=id,report_type,latitude,longitude,created_at,expires_at&expires_at=gt.'+encodeURIComponent(new Date().toISOString())+'&order=created_at.desc&limit=120',{headers:{apikey:'sb_publishable_jVpZFihicDaNDx1CPEQabA_ryiCqOq9',Authorization:'Bearer sb_publishable_jVpZFihicDaNDx1CPEQabA_ryiCqOq9'},signal:AbortSignal.timeout(4000)}).then(r=>r.ok?r.json():[]).then(j=>{rrReports=Array.isArray(j)?j.filter(x=>Number.isFinite(x.latitude)&&Number.isFinite(x.longitude)):[];rrReportsAt=Date.now()}).catch(()=>{rrReportsPromise=null});
+    if(!rrReportsPromise)rrReportsPromise=fetch('https://mishbgyzhswkiccvwnpi.supabase.co/rest/v1/road_reports?select=id,report_type,latitude,longitude,created_at,expires_at&expires_at=gt.'+encodeURIComponent(new Date().toISOString())+'&order=created_at.desc&limit=120',{headers:{apikey:'sb_publishable_jVpZFihicDaNDx1CPEQabA_ryiCqOq9'},signal:AbortSignal.timeout(4000)}).then(r=>r.ok?r.json():[]).then(j=>{rrReports=Array.isArray(j)?j.filter(x=>Number.isFinite(x.latitude)&&Number.isFinite(x.longitude)):[];rrReportsAt=Date.now()}).catch(()=>{rrReportsPromise=null});
     await Promise.race([rrReportsPromise,new Promise(r=>setTimeout(r,2500))]);
     const[o2,...xs]=(await bounded(c.rest,1800))||[[]];if(tok!==lrTok)return;
     const all=[d[0],s2[0]],key=r=>Math.round(r.distance/25)+'_'+Math.round(r.duration/20),seen=all.map(key);
@@ -1730,6 +1741,13 @@ async function loadReal(fit){
       // separate candidate: the greenway alternative is still better than silently
       // dropping Balanced, and it is scored independently below.
       if(G&&G.bal&&G.bal.distance<d[0].distance*1.9+1500&&!seen.includes(key(G.bal)))all.push(G.bal);
+    }
+    if(rrAvoided.length){
+      const clean=all.filter(route=>{const ll=route.geometry.coordinates.map(([lon,lat])=>[lat,lon]);for(let i=1;i<ll.length;i++)if(rrSegNearAvoided(ll[i-1],ll[i]))return false;return true});
+      if(!clean.length)throw new Error('All available routes cross a road you blacklisted. Remove that road from Avoided segments to continue.');
+      all.splice(0,all.length,...clean);
+      fast=mkReal('fastest',all[0],A,B,sp,0);
+      scen=mkReal('scenic',all[1]||all[0],A,B,sp,1);
     }
     lrStep='road data';let ann=null,osmErr='';
     const note=(n,t)=>{const e=$('#roadProg');if(e)e.textContent=`Reading OpenStreetMap roads: tile ${n} of ${t}`};
@@ -1819,7 +1837,7 @@ function safeBadges(r){if(!r.real)return safeBadge('alert','Demo geometry: no re
 /* Keep the known pickup listing and add only explicit OSM bike shops/rentals.
    A missing storefront image does not prove that a business is closed. */
 const SHOP_PINS=[PICKUP_SHOP];
-function appendOsmListings(elements){const seen=new Set(SHOP_PINS.map(s=>s.n.toLowerCase()+'|'+s.lat.toFixed(3)+'|'+s.lng.toFixed(3))),maximum=20;let count=SHOP_PINS.length-1;(elements||[]).forEach(e=>{if(count>=maximum)return;const t=e.tags||{},lat=Number(e.lat??e.center?.lat),lng=Number(e.lon??e.center?.lon??e.center?.lng),n=t.name||t['name:en'];if(!n||!Number.isFinite(lat)||!Number.isFinite(lng)||lat<13.45||lat>14||lng<100.3||lng>100.98)return;const key=n.toLowerCase()+'|'+lat.toFixed(3)+'|'+lng.toFixed(3);if(seen.has(key))return;seen.add(key);const address=[t['addr:housenumber'],t['addr:street'],t['addr:district']||t['addr:suburb']].filter(Boolean).join(' '),listingType=t.amenity==='bicycle_rental'?'OpenStreetMap bike rental':t['service:bicycle:repair']==='yes'?'OpenStreetMap bicycle repair':t.shop==='bicycle'||t.craft==='bicycle'?'OpenStreetMap bicycle shop':'OpenStreetMap bike cafe';SHOP_PINS.push({id:'osm_'+hash(key),n,th:n,lat,lng,address:address||'Bangkok · OpenStreetMap listing',xy:proj(lat,lng),t:'shop',verified:false,listingType,openingHours:t.opening_hours||''});count++})}
+function appendOsmListings(elements){const seen=new Set(SHOP_PINS.map(s=>s.n.toLowerCase()+'|'+s.lat.toFixed(3)+'|'+s.lng.toFixed(3))),maximum=40;let count=SHOP_PINS.length-1;(elements||[]).forEach(e=>{if(count>=maximum)return;const t=e.tags||{},lat=Number(e.lat??e.center?.lat),lng=Number(e.lon??e.center?.lon??e.center?.lng),n=t.name||t['name:en'];if(!n||!Number.isFinite(lat)||!Number.isFinite(lng)||lat<13.45||lat>14||lng<100.3||lng>100.98)return;const key=n.toLowerCase()+'|'+lat.toFixed(3)+'|'+lng.toFixed(3);if(seen.has(key))return;seen.add(key);const address=[t['addr:housenumber'],t['addr:street'],t['addr:district']||t['addr:suburb']].filter(Boolean).join(' '),listingType=t.amenity==='bicycle_rental'?'OpenStreetMap bike rental':t['service:bicycle:repair']==='yes'?'OpenStreetMap bicycle repair':t.shop==='bicycle'||t.craft==='bicycle'?'OpenStreetMap bicycle shop':t.amenity==='cafe'?'OpenStreetMap bike cafe':'OpenStreetMap bike cafe';SHOP_PINS.push({id:'osm_'+hash(key),n,th:n,lat,lng,address:address||'Bangkok · OpenStreetMap listing',xy:proj(lat,lng),t:'shop',verified:false,listingType,openingHours:t.opening_hours||''});count++})}
 async function loadBikeCafePins(){try{const j=await jf('/api/osm/listings?kind=all',{headers:{accept:'application/json'}},9000);appendOsmListings(j.elements);drawRoutes()}catch(e){}}
 const SBFN='https://mishbgyzhswkiccvwnpi.supabase.co/functions/v1',SBKEY='sb_publishable_jVpZFihicDaNDx1CPEQabA_ryiCqOq9';
 const ALERT_STYLE={accident:['#fb7185','!'],fire:['#f97316','F'],flood:['#38bdf8','W'],roadwork:['#fbbf24','R'],police:['#60a5fa','P'],traffic:['#fbbf24','T'],hazard:['#fb7185','!'],other:['#a78bfa','i']};
@@ -2040,15 +2058,16 @@ init();locateMe(false);loadReal(true);
   .quick-action{display:inline-flex;align-items:center;gap:7px;border:1px solid #29425a;border-radius:999px;background:rgba(7,15,26,.94);padding:9px 12px;color:#e8eef7;font-size:12px;font-weight:700;box-shadow:0 10px 25px rgba(0,0,0,.3);backdrop-filter:blur(14px)}
   .quick-action:hover{border-color:#34d399;background:#10241f;transform:translateY(-1px)}
   .quick-action.warn{border-color:#fbbf2466;color:#fde68a}.quick-action.report{border-color:#fb718566;color:#fecdd3}
-  .safety-pop{width:min(360px,calc(100vw - 30px));border:1px solid #29425a;border-radius:16px;background:rgba(7,15,26,.97);padding:14px;box-shadow:0 20px 60px rgba(0,0,0,.45);backdrop-filter:blur(18px)}
+  .safety-pop{width:min(220px,calc(100vw - 30px));border:1px solid #29425a;border-radius:12px;background:rgba(7,15,26,.97);padding:9px;box-shadow:0 20px 60px rgba(0,0,0,.45);backdrop-filter:blur(18px)}
   .safety-pop h2{margin:0;font-size:15px}.safety-pop p{margin:6px 0 0;color:#9db0c8;font-size:12px;line-height:1.45}.safety-status{margin-top:11px;border-radius:10px;padding:10px;background:#10241f;color:#a7f3d0;font-size:12px;line-height:1.4}.safety-status.warn{background:#302610;color:#fde68a}.safety-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:11px}.safety-grid button{border:1px solid #29425a;border-radius:9px;background:#0c1725;padding:9px;color:#dbeafe;font-size:12px;font-weight:700}.safety-grid button:hover{border-color:#34d399}.report-note{width:100%;box-sizing:border-box;margin-top:8px;border:1px solid #29425a;border-radius:9px;background:#0c1725;padding:9px;color:#e8eef7;font:12px Figtree,sans-serif}
-  .report-types{display:flex;flex-direction:column;align-items:flex-end;gap:8px;margin-top:12px}
-  .hazard-circle{width:46px;height:46px;border-radius:999px;display:grid;place-items:center;border:1px solid #fb718566;background:#0c1725;color:#fecdd3;cursor:pointer;flex:none}
-  .hazard-circle svg{width:22px;height:22px}
+  .report-types{display:grid;grid-template-columns:repeat(5,32px);gap:4px;margin-top:8px}
+  .hazard-circle{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;border:1px solid #fb718566;background:#0c1725;color:#fecdd3;cursor:pointer;flex:none}
+  .hazard-circle svg{width:17px;height:17px}
   .hazard-circle:hover{border-color:#fb7185;background:#1a0b10}
   .hazard-circle:disabled{opacity:.45;cursor:wait}
   .hazard-confirm{margin-top:8px;border:1px solid #29425a;border-radius:9px;background:#0c1725;padding:8px 10px;color:#dbeafe;font-size:12px;font-weight:700;width:100%}
   .hazard-confirm:hover{border-color:#34d399}
+  #reportPop>p:first-of-type{display:none}.safety-pop h2{font-size:13px}.safety-status{padding:7px;font-size:11px}
   @media(max-width:640px){#safetyDock{right:10px;bottom:10px}.quick-action{min-height:44px;padding:8px 10px;border-radius:14px;font-size:11px}.safety-pop{max-height:52vh;overflow:auto}}
   body.mobile-ui.riding #safetyDock,body.phone.riding #safetyDock{display:flex!important;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 160px);gap:6px;z-index:45}
   body.mobile-ui.riding .quick-dock,body.phone.riding .quick-dock{flex-direction:column;gap:6px}
@@ -2071,7 +2090,7 @@ init();locateMe(false);loadReal(true);
   const $=id=>document.getElementById(id), weatherBtn=$('weatherBtn'), weatherPop=$('weatherPop'), reportBtn=$('reportBtn'), reportPop=$('reportPop');
   const SB_URL='https://mishbgyzhswkiccvwnpi.supabase.co', SB_KEY='sb_publishable_jVpZFihicDaNDx1CPEQabA_ryiCqOq9';
   let lastWeather='', riderPosition=null, activeReports=[];
-  const sbHeaders={'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json','Prefer':'return=representation'};
+  const sbHeaders={'apikey':SB_KEY,'Content-Type':'application/json','Prefer':'return=representation'};
   let reportInFlight=false;
   const reportStatus=text=>{const status=reportPop.querySelector('.report-status');if(status)status.textContent=text};
   const REPORT_HRS={crash:12,flood:12,blocked_lane:24,obstruction:24,other:24,construction:48,unsafe_intersection:48,difficult_crossing:48,difficult_junction:48,pothole:72,drain_cover:72,surface_damage:72};
@@ -2083,9 +2102,9 @@ init();locateMe(false);loadReal(true);
       const hrs=REPORT_HRS[button.dataset.reportType]||24;
       const draft={report_type:button.dataset.reportType,note:$('reportNote').value.trim().slice(0,240),latitude:lat,longitude:lon,severity:'medium',expires_at:new Date(Date.now()+hrs*36e5).toISOString()};
       fetch(SB_URL+'/rest/v1/road_reports',{method:'POST',headers:sbHeaders,body:JSON.stringify(draft),signal:AbortSignal.timeout(8000)})
-        .then(r=>{if(!r.ok)throw new Error('report '+r.status);return r.json()})
+        .then(async r=>{const body=await r.text();if(!r.ok)throw new Error(`HTTP ${r.status}: ${body.slice(0,180)}`);return body})
         .then(()=>{reportStatus('Report published to the community. It will softly affect Safety scoring nearby.');loadReports();if(window.__rrReportsChanged)window.__rrReportsChanged()})
-        .catch(()=>{reportStatus('Report could not be published right now. Check connection and try again.')})
+        .catch(error=>{reportStatus(`Publish failed: ${String(error?.message||'network error').slice(0,160)}`)})
         .finally(finish);
     };
     try{

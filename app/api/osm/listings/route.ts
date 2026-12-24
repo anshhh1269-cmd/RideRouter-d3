@@ -13,7 +13,7 @@ const TAGS = [
   "name", "name:en", "amenity", "shop", "craft", "service:bicycle:repair", "bicycle",
   "bicycle_parking", "cycling", "opening_hours", "addr:housenumber", "addr:street",
   "addr:district", "addr:suburb", "website", "brand", "operator", "wikidata", "wikipedia",
-  "outdoor_seating",
+  "outdoor_seating", "description",
 ]
 
 type Element = {
@@ -69,10 +69,12 @@ async function fetchListings() {
 }
 
 function isBikeCafe(tags: Record<string, string>) {
-  return (
+  const name = `${tags.name || ""} ${tags["name:en"] || ""} ${tags.description || ""}`
+  return tags.amenity === "cafe" && (
     ["yes", "designated", "permissive"].includes(tags.bicycle) ||
     (tags.bicycle_parking && tags.bicycle_parking !== "no") ||
-    tags.cycling === "yes"
+    tags.cycling === "yes" ||
+    /\b(bike|bicycle|cycling|cycle)\b/i.test(name)
   )
 }
 
@@ -146,7 +148,10 @@ export async function GET(request: Request) {
       }
       return []
     })
-    const curated = citywideSelection(listings)
+    const curated = [
+      ...citywideSelection(listings.filter(item => item.tags.amenity === "cafe")),
+      ...citywideSelection(listings.filter(item => item.tags.amenity !== "cafe")),
+    ]
     return NextResponse.json(
       { elements: curated, source: "OpenStreetMap", bounds: BOUNDS, maxPerCategory: 20 },
       { headers: { "cache-control": "public, s-maxage=21600, stale-while-revalidate=86400" } }
