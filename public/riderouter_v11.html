@@ -638,7 +638,6 @@ function pointAt(R,s){s=clamp(s,0,R.len);let lo=0,hi=R.cum.length-1;while(hi-lo>
   const a=R.pts[lo],b=R.pts[hi],seg=R.cum[hi]-R.cum[lo]||1,t=(s-R.cum[lo])/seg;return{x:lerp(a[0],b[0],t),y:lerp(a[1],b[1],t),ang:Math.atan2(b[0]-a[0],-(b[1]-a[1]))*180/Math.PI}}
 function makeTrace(R,seed){const rr=rng(seed^0x9e37),N=240,out=[];for(let i=0;i<N;i++){const t=i/(N-1),g=Math.abs((rr()+rr()+rr()-1.5)/1.5);let a=R.rough*(.3+g*1.1);for(const h of R.holes){const d=(t-h.t)/.006;a+=h.peak*Math.exp(-d*d)}out.push(+a.toFixed(2))}return out}
 function cleanManeuvers(rows){rows.sort((a,b)=>a.s-b.s);const clean=[],isTurn=d=>d==='left'||d==='right',roadName=m=>String(m.place?.n||'').trim().toLowerCase(),isNamed=n=>!!n&&!/^(the path|path|unnamed|unknown)$/.test(n);for(const step of rows){const prev=clean[clean.length-1];if(!prev){clean.push(step);continue}const gap=Math.max(0,step.s-prev.s),a=roadName(prev),b=roadName(step),sameRoad=isNamed(a)&&a===b;
-  if(sameRoad&&gap<=4&&isTurn(prev.dir)&&isTurn(step.dir)&&prev.dir!==step.dir){const rn=roadName(prev);const isSoi=/^(soi|trok|alley|lane|residential|living_street|service|unclassified)$/.test(rn);if(!isSoi){clean[clean.length-1]={...step,dir:'uturn',text:`Make a U-turn onto ${step.place.n}`};continue}}
   if(step.dir==='uturn'&&sameRoad&&gap<=5&&isTurn(prev.dir)){clean.pop()}
   else if(prev.dir==='uturn'&&sameRoad&&gap<=3&&isTurn(step.dir))continue;
   const last=clean[clean.length-1],lastName=roadName(last?.place),sameRoadOrBothUnmapped=(isNamed(lastName)&&lastName===b)||(!isNamed(lastName)&&!isNamed(b));if(last&&sameRoadOrBothUnmapped&&Math.abs(step.s-last.s)<=1.5&&step.dir===last.dir&&step.text===last.text)continue;clean.push(step)}return clean}
@@ -1624,7 +1623,7 @@ async function safeRoute(A,B,rts){
   const tl=got.slice();
   const id=(la,ln)=>{const k=Math.round(la*1e5)+'_'+Math.round(ln*1e5);let v=N.get(k);if(v==null){v=P.length;N.set(k,v);P.push([la,ln]);adj.push([])}return v};
   tl.forEach(t=>t&&t.forEach(w=>{const a=rate(w.t);if(!a||(a.risk>=.9&&a.bike<2))return;
-    const off=/^(cycleway|path|track)$/.test(a.hw),localStreet=/^(residential|living_street|service|unclassified)$/.test(a.hw),bikeOneWay=w.t['oneway:bicycle'],wayOneWay=w.t.oneway||((w.t.junction==='roundabout')?'yes':'no'),direction=bikeOneWay==='no'?'both':bikeOneWay==='-1'?'reverse':bikeOneWay==='yes'?'forward':wayOneWay==='-1'?'reverse':wayOneWay==='yes'||wayOneWay==='1'?'forward':'both',f=a.major&&a.bike<2?1.25:1;
+    const off=/^(cycleway|path|track)$/.test(a.hw),localStreet=/^(residential|living_street|service|unclassified)$/.test(a.hw),bikeOneWay=w.t['oneway:bicycle'],wayOneWay=w.t.oneway||((w.t.junction==='roundabout')?'yes':'no'),direction=bikeOneWay==='no'?'both':bikeOneWay==='-1'?'reverse':bikeOneWay==='yes'?'forward':wayOneWay==='-1'?'reverse':wayOneWay==='yes'||wayOneWay==='1'?'forward':'both',f=a.major&&a.bike<2?4.5:1;
     for(let i=1;i<w.ll.length;i++){const p=w.ll[i-1],q=w.ll[i],u=id(p[0],p[1]),v=id(q[0],q[1]);if(u===v)continue;const k=u+'>'+v;if(seen.has(k))continue;seen.add(k);const d=hav(p,q);
       /* Hard personal avoidance: never route over a segment the rider blacklisted. */
       if(rrSegNearAvoided(p,q))continue;
@@ -1636,10 +1635,10 @@ async function safeRoute(A,B,rts){
   const run=k=>{const dist=new Float64Array(P.length).fill(Infinity),prev=new Int32Array(P.length).fill(-1),H=[];
     const push=x=>{H.push(x);let i=H.length-1;while(i){const p=(i-1)>>1;if(H[p][0]<=H[i][0])break;[H[p],H[i]]=[H[i],H[p]];i=p}},
       pop=()=>{const r=H[0],l=H.pop();if(H.length){H[0]=l;let i=0;for(;;){let c=2*i+1;if(c>=H.length)break;if(c+1<H.length&&H[c+1][0]<H[c][0])c++;if(H[i][0]<=H[c][0])break;[H[i],H[c]]=[H[c],H[i]];i=c}}return r};
-    dist[s]=0;push([0,s]);while(H.length){const[d,u]=pop();if(d>dist[u])continue;if(u===t)break;for(const[v,w,r,f,cr,localStreet]of adj[u]){const nd=d+w*(1+k*r+cr*2.5)*f*(localStreet?.82:1);if(nd<dist[v]){dist[v]=nd;prev[v]=u;push([nd,v])}}}
+    dist[s]=0;push([0,s]);while(H.length){const[d,u]=pop();if(d>dist[u])continue;if(u===t)break;for(const[v,w,r,f,cr,localStreet]of adj[u]){const nd=d+w*(1+k*r+cr*5)*f*(localStreet?.68:1);if(nd<dist[v]){dist[v]=nd;prev[v]=u;push([nd,v])}}}
     if(prev[t]<0&&s!==t)return Promise.resolve(null);
     const path=[];for(let u=t;u>=0;u=prev[u])path.push(P[u]);path.reverse();
-    const vias=[];let acc=0;for(let i=1;i<path.length-1;i++){acc+=hav(path[i-1],path[i]);if(acc>=450&&vias.length<80){vias.push(path[i]);acc=0}}
+    const vias=[];let acc=0;for(let i=1;i<path.length-1;i++){acc+=hav(path[i-1],path[i]);if(acc>=300&&vias.length<100){vias.push(path[i]);acc=0}}
     const coords=[[A.lat,A.lng],...vias,[B.lat,B.lng]];return osrm(coords,true).then(routes=>routes.find(r=>routeManeuverPenalty(r)<9000)||routes[0]).catch(()=>osrm(coords,false).then(routes=>routes.find(r=>routeManeuverPenalty(r)<9000)||routes[0]))};
   const[safe,bal]=await Promise.all([run(8),run(2.2)].map(p=>p.catch(()=>null)));return{safe,bal}}
 async function pool(items,n,fn){const out=new Array(items.length);let i=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const k=i++;try{out[k]=await fn(items[k])}catch(e){out[k]=null}}}));return out}
