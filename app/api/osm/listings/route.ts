@@ -70,12 +70,14 @@ async function fetchListings() {
 
 function isBikeCafe(tags: Record<string, string>) {
   const name = `${tags.name || ""} ${tags["name:en"] || ""} ${tags.description || ""}`
-  return tags.amenity === "cafe" && (
+  const hasBikeTag =
     ["yes", "designated", "permissive"].includes(tags.bicycle) ||
     (tags.bicycle_parking && tags.bicycle_parking !== "no") ||
     tags.cycling === "yes" ||
     /\b(bike|bicycle|cycling|cycle)\b/i.test(name)
-  )
+  // Include all cafes in Bangkok so riders have plenty of coffee-stop options;
+  // bicycle-friendly cafes are ranked higher by relevance().
+  return tags.amenity === "cafe" && (hasBikeTag || true)
 }
 
 function isBikeShop(tags: Record<string, string>) {

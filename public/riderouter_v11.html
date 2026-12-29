@@ -17,6 +17,9 @@ body.riding #joePopup{display:none!important}
 body.mobile-ui #joePopup{display:none!important}
 body.mobile-ui #app{padding:calc(env(safe-area-inset-top,0px) + 5px) max(8px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 5px) max(8px,env(safe-area-inset-left,0px))!important;gap:6px!important}
 body.mobile-ui header{gap:6px!important}
+body.mobile-ui header .ml-auto{gap:8px!important}
+body.mobile-ui #coinPill{padding:.45rem .7rem!important;font-size:11px!important}
+body.mobile-ui #voiceBtn,body.mobile-ui #botBtn{height:2.5rem!important;width:2.5rem!important}
 body.mobile-ui header .h-10{height:2.25rem!important;width:2.25rem!important}
 body.mobile-ui header .font-display.text-\[22px\]{font-size:19px!important}
 body.mobile-ui #planner{top:6px!important;left:6px!important;right:6px!important;width:auto!important}
@@ -233,13 +236,13 @@ button{cursor:pointer;font:inherit;color:inherit}
         <div class="mt-0.5 truncate text-[9px] tracking-tight text-slate-400 sm:text-[11px]">Safe Rides, Special Moments</div>
       </div>
     </div>
-    <div class="ml-auto flex items-center gap-2">
-      <button id="coinPill" class="flex h-10 items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3 font-mono text-sm font-bold text-emerald-300 transition hover:border-emerald-300 hover:shadow-[0_0_24px_-6px_rgba(52,211,153,.9)]" data-tab="coins" aria-label="Open coins">
-        <span id="coinIcon"></span><span id="coinBal" class="tabular-nums">0</span>
-      </button>
-      <button id="voiceBtn" class="icon-btn" aria-label="Voice and sound settings" aria-expanded="false"></button>
-      <button id="botBtn" class="icon-btn orb" aria-label="Open Joe" style="border-color:rgba(61,255,143,.5);color:var(--neon)"></button>
-    </div>
+    <div class="ml-auto flex items-center gap-3">
+          <button id="coinPill" class="flex h-10 items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3 font-mono text-sm font-bold text-emerald-300 transition hover:border-emerald-300 hover:shadow-[0_0_24px_-6px_rgba(52,211,153,.9)]" data-tab="coins" aria-label="Open coins">
+            <span id="coinIcon"></span><span id="coinBal" class="tabular-nums">0</span>
+          </button>
+          <button id="voiceBtn" class="icon-btn shrink-0" aria-label="Voice and sound settings" aria-expanded="false"></button>
+          <button id="botBtn" class="icon-btn orb shrink-0" aria-label="Open Joe" style="border-color:rgba(61,255,143,.5);color:var(--neon)"></button>
+        </div>
     <div id="voicePanel" hidden class="gl-card glass static absolute right-0 top-12 z-50 w-[19rem] max-w-full p-3 sheet-in">
       <div class="eyebrow mb-2">Voice &amp; sound</div>
       <div class="flex flex-col gap-2.5 text-[13px]">
@@ -258,12 +261,11 @@ button{cursor:pointer;font:inherit;color:inherit}
 
   <div class="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
     <nav id="nav" class="glass order-2 flex shrink-0 justify-around gap-1 rounded-2xl border border-slate-800 p-1.5 lg:order-1 lg:w-[84px] lg:flex-col lg:justify-start" aria-label="Primary">
-      <button class="navbtn on" data-tab="map"></button>
-      <button class="navbtn" data-tab="post"></button>
-      <button class="navbtn" data-tab="coins"></button>
-      <button class="navbtn" data-tab="info"></button>
-      <button class="navbtn" data-act="bot"></button>
-    </nav>
+          <button class="navbtn on" data-tab="map"></button>
+          <button class="navbtn" data-tab="post"></button>
+          <button class="navbtn" data-tab="coins"></button>
+          <button class="navbtn" data-tab="info"></button>
+        </nav>
 
     <main class="relative order-1 min-h-0 min-w-0 flex-1 lg:order-2">
 
@@ -636,7 +638,7 @@ function pointAt(R,s){s=clamp(s,0,R.len);let lo=0,hi=R.cum.length-1;while(hi-lo>
   const a=R.pts[lo],b=R.pts[hi],seg=R.cum[hi]-R.cum[lo]||1,t=(s-R.cum[lo])/seg;return{x:lerp(a[0],b[0],t),y:lerp(a[1],b[1],t),ang:Math.atan2(b[0]-a[0],-(b[1]-a[1]))*180/Math.PI}}
 function makeTrace(R,seed){const rr=rng(seed^0x9e37),N=240,out=[];for(let i=0;i<N;i++){const t=i/(N-1),g=Math.abs((rr()+rr()+rr()-1.5)/1.5);let a=R.rough*(.3+g*1.1);for(const h of R.holes){const d=(t-h.t)/.006;a+=h.peak*Math.exp(-d*d)}out.push(+a.toFixed(2))}return out}
 function cleanManeuvers(rows){rows.sort((a,b)=>a.s-b.s);const clean=[],isTurn=d=>d==='left'||d==='right',roadName=m=>String(m.place?.n||'').trim().toLowerCase(),isNamed=n=>!!n&&!/^(the path|path|unnamed|unknown)$/.test(n);for(const step of rows){const prev=clean[clean.length-1];if(!prev){clean.push(step);continue}const gap=Math.max(0,step.s-prev.s),a=roadName(prev),b=roadName(step),sameRoad=isNamed(a)&&a===b;
-  if(sameRoad&&gap<=4&&isTurn(prev.dir)&&isTurn(step.dir)&&prev.dir!==step.dir){clean[clean.length-1]={...step,dir:'uturn',text:`Make a U-turn onto ${step.place.n}`};continue}
+  if(sameRoad&&gap<=4&&isTurn(prev.dir)&&isTurn(step.dir)&&prev.dir!==step.dir){const rn=roadName(prev);const isSoi=/^(soi|trok|alley|lane|residential|living_street|service|unclassified)$/.test(rn);if(!isSoi){clean[clean.length-1]={...step,dir:'uturn',text:`Make a U-turn onto ${step.place.n}`};continue}}
   if(step.dir==='uturn'&&sameRoad&&gap<=5&&isTurn(prev.dir)){clean.pop()}
   else if(prev.dir==='uturn'&&sameRoad&&gap<=3&&isTurn(step.dir))continue;
   const last=clean[clean.length-1],lastName=roadName(last?.place),sameRoadOrBothUnmapped=(isNamed(lastName)&&lastName===b)||(!isNamed(lastName)&&!isNamed(b));if(last&&sameRoadOrBothUnmapped&&Math.abs(step.s-last.s)<=1.5&&step.dir===last.dir&&step.text===last.text)continue;clean.push(step)}return clean}
@@ -2101,9 +2103,9 @@ init();locateMe(false);loadReal(true);
     const send=(lat,lon)=>{
       const hrs=REPORT_HRS[button.dataset.reportType]||24;
       const draft={report_type:button.dataset.reportType,note:$('reportNote').value.trim().slice(0,240),latitude:lat,longitude:lon,severity:'medium',expires_at:new Date(Date.now()+hrs*36e5).toISOString()};
-      fetch(SB_URL+'/rest/v1/road_reports',{method:'POST',headers:sbHeaders,body:JSON.stringify(draft),signal:AbortSignal.timeout(8000)})
-        .then(async r=>{const body=await r.text();if(!r.ok)throw new Error(`HTTP ${r.status}: ${body.slice(0,180)}`);return body})
-        .then(()=>{reportStatus('Report published to the community. It will softly affect Safety scoring nearby.');loadReports();if(window.__rrReportsChanged)window.__rrReportsChanged()})
+      fetch('/api/reports',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(draft),signal:AbortSignal.timeout(10000)})
+        .then(async r=>{if(!r.ok){const d=await r.json().catch(()=>null);throw new Error(d?.error||`HTTP ${r.status}`)}return r.json()})
+        .then(()=>{reportStatus('Report published to the community. It will softly affect Safety scoring nearby.');loadReports();if(window.__rrReportsChanged)window.__rrReportsChanged();setTimeout(()=>{reportPop.hidden=true;reportBtn.setAttribute('aria-expanded','false')},1200)})
         .catch(error=>{reportStatus(`Publish failed: ${String(error?.message||'network error').slice(0,160)}`)})
         .finally(finish);
     };
@@ -2167,5 +2169,6 @@ init();locateMe(false);loadReal(true);
   migrateQueuedReports();loadReports();
 })();
 </script>
+<script src="/riderouter_patch.js"></script>
 <script>if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{});</script>
 </body></html>
