@@ -1,7 +1,8 @@
-const CACHE_NAME = 'riderouter-shell-v3'
+const CACHE_NAME = 'riderouter-shell-v4'
 const SHELL_FILES = [
   '/',
   '/riderouter_v11.html',
+  '/riderouter_patch.js',
   '/parking.js',
   '/parking.css',
   '/manifest.webmanifest',

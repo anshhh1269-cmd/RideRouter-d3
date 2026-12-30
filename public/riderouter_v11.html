@@ -10,7 +10,7 @@ body.phone header,body.phone #nav,body.phone #planner,body.phone #cards-wrap,bod
   body.phone #phoneTools{z-index:75!important;left:12px!important;right:12px!important;top:auto!important;bottom:calc(12px + env(safe-area-inset-bottom,0px));display:flex!important;gap:8px!important;padding:8px;border:1px solid rgba(148,163,184,.22);border-radius:20px;background:rgba(5,12,21,.88);backdrop-filter:blur(16px);box-shadow:0 14px 34px rgba(0,0,0,.4)}
   body.phone #phoneTools button{flex:1;min-height:48px;margin:0!important;border-radius:14px!important;font-size:13px!important}
   body.phone #hud>div:last-child{bottom:84px!important}
-  body.phone.riding #phoneTools,body.phone.riding #dimOv,body.phone.riding #mapCtl,body.phone.riding #weatherPop,body.phone.riding #reportPop{display:none!important}
+  body.phone.riding #phoneTools,body.phone.riding #dimOv,body.phone.riding #mapCtl,body.phone.riding #reportPop{display:none!important}
   body.phone.riding #hud>div:last-child{bottom:12px!important}
 #joePopup{will-change:opacity,transform}
 body.riding #joePopup{display:none!important}
@@ -251,8 +251,8 @@ button{cursor:pointer;font:inherit;color:inherit}
         <div class="flex items-center justify-between gap-3"><span class="font-semibold">Voice language</span>
           <div class="flex rounded-lg border border-slate-700 p-0.5 text-xs font-bold"><button data-lang="en" class="langbtn rounded-md px-2.5 py-1">EN</button><button data-lang="th" class="langbtn rounded-md px-2.5 py-1">ไทย</button></div></div>
         <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5">
-          <div class="flex items-center justify-between"><span class="font-semibold">Engine</span><span id="engineTag" class="rounded-full bg-emerald-400/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">ELEVENLABS VOICE</span></div>
-          <p class="mt-1.5 text-[11px] leading-snug text-slate-400">Joe uses ElevenLabs voice guidance through the secure server proxy. Your API key never reaches the browser; browser speech remains the fallback if audio is unavailable.</p>
+          <div class="flex items-center justify-between"><span class="font-semibold">Voice guidance</span><span id="engineTag" class="rounded-full bg-emerald-400/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">READY</span></div>
+          <p class="mt-1.5 text-[11px] leading-snug text-slate-400">Joe reads upcoming turns and ride updates when voice guidance is on.</p>
         </div>
         <button id="testVoice" class="btn-ghost w-full">Test voice prompt</button>
       </div>
@@ -781,7 +781,8 @@ svg.addEventListener('pointerup',endPtr);svg.addEventListener('pointercancel',en
 svg.addEventListener('wheel',e=>{e.preventDefault();cancelTween();state.follow=false;zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*.0016))},{passive:false});
 /* Tap a road segment (not a pin): find the nearest mapped way segment from the
    cached OSM tiles and offer to blacklist exactly that segment. */
-async function rrPickRoadSegment(lat,lng){
+async function rrPickRoadSegment(lat,lng,full=true){
+  let fallback=null;
   try{
     const ti=Math.floor(lat/TILE),tj=Math.floor(lng/TILE),tile=await fetchTile(ti,tj,[]);
     if(!tile)return null;
@@ -790,18 +791,19 @@ async function rrPickRoadSegment(lat,lng){
     for(const w of tile){if(p[0]<w.bb[0]-1.2||p[0]>w.bb[2]+1.2||p[1]<w.bb[1]-1.2||p[1]>w.bb[3]+1.2)continue;for(let i=1;i<w.g.length;i++){const d=dseg(w.g[i-1],w.g[i]);if(d<bd){bd=d;best={w,i}}}}
     if(!best||bd>1.2||!best.w.id)return null;
     const attrs=rate(best.w.t),name=attrs?.name||'Unnamed road',key='way:'+best.w.id;
-    const payload=await jf(`/api/osm/road?id=${best.w.id}&name=${encodeURIComponent(name)}`,{headers:{accept:'application/json'}},22000);
+    fallback={name,hw:attrs?.hw||'',key,wayIds:[best.w.id],pts:[best.w.ll],lat,lng,complete:false};
+    if(!full)return fallback;
+    const payload=await jf(`/api/osm/road?id=${best.w.id}&name=${encodeURIComponent(name)}`,{headers:{accept:'application/json'}},7000);
     const ways=Array.isArray(payload.ways)?payload.ways:[];
     const pts=ways.filter(w=>w.name===name).map(w=>w.points).filter(p=>p?.length>1);
-    if(!pts.length)return null;
-    return{name,hw:attrs?.hw||'',key,wayIds:ways.filter(w=>w.name===name).map(w=>w.id),pts,lat,lng};
-  }catch(e){return null}
+    return pts.length?{name,hw:attrs?.hw||'',key,wayIds:ways.filter(w=>w.name===name).map(w=>w.id),pts,lat,lng,complete:true}:fallback;
+  }catch(e){return fallback}
 }
 let rrPendingSeg=null;
 function rrOpenSegmentModal(seg){
   rrPendingSeg=seg;drawRoutes();
   const already=rrAvoided.some(s=>s.key===seg.key);
-  openModal(`<div class="p-5"><div class="eyebrow">Full named OSM road · ${seg.pts.reduce((n,line)=>n+line.length,0)} mapped points</div><h3 class="font-display mt-1 text-[22px] font-bold leading-tight">${esc(seg.name)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">The red map highlight shows the full mapped extent of every matching OSM way with this road name. Blacklisting excludes this road extent from every route mode on this device.</p><div class="mt-4 grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Close</button>${already?`<button class="btn-neon" data-act="rr-unavoid" data-key="${esc(seg.key)}">Remove avoidance</button>`:`<button class="btn-neon" data-act="rr-avoid">Blacklist whole road</button>`}</div><button class="btn-ghost mt-2 w-full" data-act="rr-pin-here" data-lat="${seg.lat}" data-lng="${seg.lng}">Drop destination pin here instead</button><button class="btn-ghost mt-2 w-full" data-act="rr-list-avoided">View avoided segments (${rrAvoided.length})</button></div>`);
+  openModal(`<div class="p-5"><div class="eyebrow">${seg.complete?'Full named OSM road':'Mapped road section · full extent unavailable'} · ${seg.pts.reduce((n,line)=>n+line.length,0)} mapped points</div><h3 class="font-display mt-1 text-[22px] font-bold leading-tight">${esc(seg.name)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${seg.complete?'The red map highlight shows the full mapped extent of matching OSM ways with this road name.':'The full road extent could not be loaded, so only the mapped section shown in red will be avoided.'} Blacklisting excludes the highlighted road from available route candidates on this device.</p><div class="mt-4 grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Close</button>${already?`<button class="btn-neon" data-act="rr-unavoid" data-key="${esc(seg.key)}">Remove avoidance</button>`:`<button class="btn-neon" data-act="rr-avoid">Blacklist ${seg.complete?'whole road':'highlighted section'}</button>`}</div><button class="btn-ghost mt-2 w-full" data-act="rr-pin-here" data-lat="${seg.lat}" data-lng="${seg.lng}">Drop destination pin here instead</button><button class="btn-ghost mt-2 w-full" data-act="rr-list-avoided">View avoided segments (${rrAvoided.length})</button></div>`);
 }
 function rrOpenAvoidedList(){
   openModal(`<div class="p-5"><div class="eyebrow">This device only</div><h3 class="font-display mt-1 text-[22px] font-bold">Avoided road segments</h3><p class="mt-2 text-[12px] leading-snug text-slate-400">Personal avoidance is separate from community hazard reports and from RideRouter's own safety penalties. Removing a segment lets routing use it again.</p><div class="mt-3 flex flex-col gap-2">${rrAvoided.length?rrAvoided.map(s=>`<div class="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3"><div class="min-w-0 flex-1"><b class="block truncate text-[13px]">${esc(s.name||'Road segment')}</b><span class="text-[11px] text-slate-500">exact segment · saved ${s.at?new Date(s.at).toLocaleDateString():''}</span></div><button class="btn-ghost !px-2.5 !py-2" data-act="rr-unavoid" data-key="${esc(s.key)}">Remove</button></div>`).join(''):'<p class="rounded-lg border border-slate-800 p-3 text-[12px] text-slate-400">No avoided segments yet. Tap a road on the map, then choose “Blacklist this segment”.</p>'}</div><button class="btn-ghost mt-3 w-full" data-act="closeModal">Close</button></div>`);
@@ -815,9 +817,9 @@ function onTap(target,e){
   const r=viewRect(),wx=(e.clientX-r.left-cam.tx)/cam.k,wy=(e.clientY-r.top-cam.ty)/cam.k;
   if(wx<0||wy<0||wx>WW||wy>HH)return;
   const[lat,lng]=unproj(wx,wy);
-  /* If the tap lands on a mapped road segment, offer segment avoidance first;
-     otherwise fall back to the existing destination-pin behaviour. */
-  Promise.race([rrPickRoadSegment(lat,lng),new Promise(r=>setTimeout(()=>r(null),3500))]).then(seg=>{
+  toast('Checking the mapped road…','info');
+  /* Resolve the OSM road selection before falling back to a destination pin. */
+  rrPickRoadSegment(lat,lng).then(seg=>{
     if(seg){rrOpenSegmentModal(seg);return}
     const np=nearestPoi(wx,wy);
     state.pin={id:'pin',n:`Dropped pin near ${np.n}`,th:'หมุดที่ปักไว้',lat,lng,xy:[wx,wy],t:'pin'};state.B='pin';
@@ -825,7 +827,7 @@ function onTap(target,e){
   });
 }
 
-window.GL={$,$$,clamp,lerp,ease,fmt,esc,store,rng,hash,ic,ICON,POIS,poi,nearestPoi,state,endpoint,kmBetween,PX,WW,HH,pointAt,cam,setCam,flyTo,fitView,allPts,zoomCenter,zoomAt,cancelTween,selectRoute,drawRoutes,initMap,buildRoutes,svg,pathD,viewRect,scaleDeps,deps};
+window.GL={$,$$,clamp,lerp,ease,fmt,esc,store,rng,hash,ic,ICON,POIS,poi,nearestPoi,state,endpoint,kmBetween,PX,WW,HH,pointAt,cam,setCam,flyTo,fitView,allPts,zoomCenter,zoomAt,cancelTween,selectRoute,drawRoutes,initMap,buildRoutes,svg,pathD,viewRect,scaleDeps,deps,roadAtWorld:(x,y)=>{const[lat,lng]=unproj(x,y);return rrPickRoadSegment(lat,lng,false)}};
 /*__PART_B__*/
 /* ============================================================
    D) COMPONENTS (shadcn-style Card kit) + ART
@@ -993,18 +995,14 @@ const sfx={tap(){tone(640,0,.06,'triangle',.06)},ok(){tone(660,0,.08,'triangle',
   arrive(){[523,659,784,1047].forEach((f,i)=>tone(f,i*.12,.3,'sine',.12))},ping(){tone(1240,0,.16,'sine',.12);tone(1650,.12,.22,'sine',.1)}};
 document.addEventListener('pointerdown',()=>ac(),{once:true});
 
-/* Voice layer. Browser speech works everywhere. ElevenLabs plugs in through a server-side proxy:
-   the API key must never ship in the page, and this page's CSP blocks direct calls to api.elevenlabs.io. */
-const CFG={ELEVEN_PROXY:'/api/voice',ELEVEN_LANGS:['en','th'],AI_PROXY:''}; // API key stays server-side in /api/voice
+/* Ride prompts use the voice controls configured for this device. */
+/* Joe uses only browser speech synthesis - no external AI or ElevenLabs calls. */
 let voices=[];const loadVoices=()=>{try{voices=speechSynthesis.getVoices()}catch(e){}};
 if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
-const ELC=new Map();
-function elBlob(text){const lang=state.lang;const k=lang+'|'+text;let p=ELC.get(k);if(!p){p=fetch(CFG.ELEVEN_PROXY,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:text.slice(0,500),language:lang})}).then(r=>{if(!r.ok)throw new Error(r.status);return r.blob()}).then(b=>URL.createObjectURL(b));ELC.set(k,p);p.catch(()=>ELC.delete(k))}return p}
-async function eleven(text){if(!(CFG.ELEVEN_PROXY||CFG.ELEVEN_KEY)||!CFG.ELEVEN_LANGS.includes(state.lang))return false;try{const u=await elBlob(text);if(window.__ra)window.__ra.pause();try{speechSynthesis.cancel()}catch(e){}const a=window.__ra=new Audio(u);a.volume=1;a.preload='auto';try{const c=ac();if(c){const src=c.createMediaElementSource(a),boost=c.createGain(),comp=c.createDynamicsCompressor();boost.gain.value=1.35;comp.threshold.value=-20;comp.knee.value=12;comp.ratio.value=3;comp.attack.value=.004;comp.release.value=.18;src.connect(boost).connect(comp).connect(c.destination);if(c.state==='suspended')await c.resume()}}catch(e){}await a.play();return true}catch(e){return false}}
 /* generate the next few turn prompts ahead of time so they play with no delay */
-function warmVoice(from){if(!(CFG.ELEVEN_PROXY||CFG.ELEVEN_KEY)||!ride||state.lang!=='en')return;const M=ride.r.man,i=from?Math.max(0,M.indexOf(from)+1):0;M.slice(i,i+3).forEach(m=>{if(m.dir==='start'||m.dir==='end'&&0)return;elBlob(m.text).catch(()=>{});elBlob('In 400 metres, '+m.text.charAt(0).toLowerCase()+m.text.slice(1)).catch(()=>{})})}
-const Voice={async say(text,force){
-  if(!state.voice&&!force)return;lastSaid=text;mutedUntil=Date.now()+text.length*75+1500;if(await eleven(text))return;
+function warmVoice(from){if(!ride||state.lang!=='en')return;const M=ride.r.man,i=from?Math.max(0,M.indexOf(from)+1):0;M.slice(i,i+3).forEach(m=>{if(m.dir==='start'||m.dir==='end'&&0)return})}
+const Voice={say(text,force){
+  if(!state.voice&&!force)return;lastSaid=text;mutedUntil=Date.now()+text.length*75+1500;
   try{if(!('speechSynthesis' in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text),th=state.lang==='th';u.lang=th?'th-TH':'en-US';
     const v=voices.find(v=>v.lang.toLowerCase().replace('_','-').startsWith(th?'th':'en'));if(v)u.voice=v;u.rate=.98;u.volume=1;speechSynthesis.speak(u)}catch(e){}
 }};
@@ -1067,7 +1065,7 @@ const SURV=[{id:'safe',label:'Confirmed Safe',sub:'The route felt safe the whole
 let survSel=new Set();
 function surveyHTML(){
   const L=state.lastRide;
-  if(L.survey)return Card(`<div class="flex flex-col items-center gap-3 p-8 text-center"><div class="pop grid h-16 w-16 place-items-center rounded-full bg-emerald-400/15 text-emerald-300" style="box-shadow:0 0 40px -6px rgba(52,211,153,.8)">${ic('check','h-8 w-8')}</div><h3 class="font-display text-2xl font-bold">Route validated</h3><p class="max-w-xs text-[13px] text-slate-400">Thanks. Reports are saved on this device for now; shared scoring needs a backend.</p><div class="mt-1 flex flex-wrap justify-center gap-2">${L.survey.map(id=>Badge(SURV.find(s=>s.id===id).label,id==='safe'?'default':id==='blocked'?'warn':'bad')).join('')}</div>${Badge(ic('coin','h-3.5 w-3.5')+'+25 coins added','default','mt-1')}</div>`,'static h-full');
+  if(L.survey)return Card(`<div class="flex flex-col items-center gap-3 p-8 text-center"><div class="pop grid h-16 w-16 place-items-center rounded-full bg-emerald-400/15 text-emerald-300" style="box-shadow:0 0 40px -6px rgba(52,211,153,.8)">${ic('check','h-8 w-8')}</div><h3 class="font-display text-2xl font-bold">Route validated</h3><p class="max-w-xs text-[13px] text-slate-400">Thanks for sharing a route check with other riders.</p><div class="mt-1 flex flex-wrap justify-center gap-2">${L.survey.map(id=>Badge(SURV.find(s=>s.id===id).label,id==='safe'?'default':id==='blocked'?'warn':'bad')).join('')}</div>${Badge(ic('coin','h-3.5 w-3.5')+'+25 coins added','default','mt-1')}</div>`,'static h-full');
   const on=id=>survSel.has(id);
   return Card(CardHeader(`<div class="flex items-center justify-between gap-2">${CardTitle('Post-Ride Survey')}${Badge(ic('coin','h-3 w-3')+'+25')}</div>${CardDescription('Was this route what the map promised? One tap helps every rider after you.')}`)+
    CardContent(`<div class="flex flex-col gap-2.5" role="group" aria-label="Route validation">${SURV.map(s=>`<button class="choice ${on(s.id)?'sel':''}" style="--cc:${s.col}" data-act="surv" data-id="${s.id}" role="checkbox" aria-checked="${on(s.id)}"><span class="box">${ic('check','h-3.5 w-3.5')}</span><span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg" style="background:${s.col}22;color:${s.col}">${ic(s.icon,'h-[18px] w-[18px]')}</span><span class="min-w-0"><span class="block text-[14px] font-bold text-slate-100">${s.label}</span><span class="block text-[11.5px] text-slate-400">${s.sub}</span></span></button>`).join('')}</div>
@@ -1212,8 +1210,7 @@ async function askRide(q){q=q||'';const th=state.lang==='th',say=t=>Voice.say(t,
   if(/how far|distance|left|remaining|ไกล/i.test(q)){const km=Math.max(0,Math.round(left));return say(th?`ระยะทางที่เหลือ: ${km} กิโลเมตร`:`Distance left: ${km} kilometres.`)}
   if(/speed|เร็ว/i.test(q))return say(R.gps&&R.gps.speed!=null?(th?`${Math.round(R.gps.speed)} กิโลเมตรต่อชั่วโมง`:`${Math.round(R.gps.speed)} kilometres per hour.`):(th?'ยังไม่มีสัญญาณจีพีเอส':'No GPS speed yet.'));
   if(/next|turn|where|เลี้ยว|ถัดไป/i.test(q)||!q)return say(!nx?(th?'ไม่มีทางเลี้ยวแล้ว':'No more turns.'):th?`ถัดไป ${THDIR[nx.dir]||''} อีก ${dm} เมตร`:nx.dir==='end'?`You arrive in ${dm} metres.`:`In ${dm} metres, ${nx.text.charAt(0).toLowerCase()+nx.text.slice(1)}`);
-  const fb=()=>say(th?'ถามได้เรื่องทางเลี้ยวถัดไป ระยะทางที่เหลือ เวลา หรือความเร็ว':'I can tell you the next turn, distance left, ETA or speed.');
-  if(CFG.AI_PROXY)fetch(CFG.AI_PROXY,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({q,ctx:`Cycling to ${r.B.n}. ${left.toFixed(1)} km left, about ${mins} min. Next: ${nx?nx.text+' in '+dm+' m':'none'}.`,lang:state.lang})}).then(x=>x.json()).then(j=>j&&j.text?say(j.text):fb()).catch(fb);else fb()}
+  say(th?'ถามได้เรื่องทางเลี้ยวถัดไป ระยะทางที่เหลือ เวลา หรือความเร็ว':'I can tell you the next turn, distance left, ETA or speed.')}
 function listen(on){wantListen=on;if(!on){try{rec&&rec.stop()}catch(e){}rec=null;return}
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast('Voice commands need Chrome on Android or Safari 14.5+. Use your headphone button instead.','info');return}
   if(rec)return;rec=new SR();rec.continuous=true;rec.interimResults=false;rec.lang=state.lang==='th'?'th-TH':'en-US';
@@ -1221,15 +1218,11 @@ function listen(on){wantListen=on;if(!on){try{rec&&rec.stop()}catch(e){}rec=null
   rec.onend=()=>{rec=null;if(wantListen&&ride)setTimeout(()=>listen(true),400)};rec.onerror=ev=>{if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){wantListen=false;toast('Microphone blocked: voice commands are off','warn')}};
   try{rec.start()}catch(e){}}
 function askJoe(){if(rec){armed=true;clearTimeout(armT);armT=setTimeout(()=>armed=false,9000);Voice.say(state.lang==='th'?'ว่าไง':'Yes?',true)}else askRide('next turn')}
-function speakRideStatus(){const R=ride;const th=state.lang==='th';if(!R){Voice.say(th?'ยังไม่ได้เริ่มการปั่น เริ่มการเดินทางก่อนแล้วฉันจะบอกสถานะ':'Start a ride first, then tap anywhere and I will read your status.',true);return}
+function speakRideStatus(){const R=ride;const th=state.lang==='th';if(!R){Voice.say(th?'ยังไม่ได้เริ่มการปั่น เริ่มการเดินทางก่อนแล้วฉันจะบอกสถานะ':'Start a ride first, then tap anywhere and I will read your ride status.',true);return}
   const r=R.r,left=Math.max(0,(r.len-R.s)/PX),mins=Math.max(1,Math.round(left/Math.max(R.speed,8)*60)),nx=r.man.find(m=>m.s>R.s+8),dm=nx?Math.max(10,Math.round((nx.s-R.s)/PX*1000/10)*10):0;
-  const turnLine=!nx?(th?'ทางเลี้ยว: ไม่มีทางเลี้ยวแล้ว':'Next turn: no more turns.'):(th?`ทางเลี้ยวถัดไป: อีก ${dm} เมตร`:`Next turn: in ${dm} metres, ${nx.text}`);
-  const wxLine=w=>w?(th?`อากาศ: ${w.label} อุณหภูมิ ${w.temp} องศา โอกาสฝน ${w.prob} เปอร์เซ็นต์`:`Weather: ${w.label.toLowerCase()}, ${w.temp} degrees, ${w.prob}% chance of rain.`):(th?'อากาศ: ยังไม่มีข้อมูล':'Weather: not available right now.');
+  const turnLine=!nx?(th?'ไม่มีทางเลี้ยวถัดไป':'No more turns ahead.'):(th?`ทางเลี้ยวถัดไป อีก ${dm} เมตร`:`Next turn in ${dm} metres: ${nx.text}`);
   const km=Math.max(0,Math.round(left));
-  const lines=th?[`ระยะทางที่เหลือ: ${km} กิโลเมตร`,`เวลาที่เหลือ: ${mins} นาที`,turnLine]:[`Distance left: ${km} kilometres`,`Time left: ${mins} minutes`,turnLine];
-  const fin=w=>Voice.say([...lines,wxLine(w)].join(' . '),true);
-  if(currentWeather&&Date.now()-currentWeather.at<300000)return fin(currentWeather);
-  refreshWeather(true).then(w=>fin(w)).catch(()=>fin(null))}
+  Voice.say(th?`ความเร็ว ${Math.round(R.speed||0)} กิโลเมตรต่อชั่วโมง ระยะทางที่เหลือ ${km} กิโลเมตร เวลาโดยประมาณ ${mins} นาที ${turnLine}`:`Speed ${Math.round(R.speed||0)} kilometres per hour. Distance left ${km} kilometres. ETA ${mins} minutes. ${turnLine}`,true)}
 function toggleDim(v){dimOn=v==null?!dimOn:v;$('#dimOv').hidden=!dimOn}
 function mediaSess(){if(!('mediaSession' in navigator))return;try{const d=state.routes[0].B.n;navigator.mediaSession.metadata=new MediaMetadata({title:'Navigation to '+d,artist:'RideRouter'});
   [['play',()=>speakRideStatus()],['pause',()=>speakRideStatus()],['nexttrack',()=>speakRideStatus()],['previoustrack',()=>speakRideStatus()]].forEach(([a,f])=>{try{navigator.mediaSession.setActionHandler(a,f)}catch(e){}})}catch(e){}}
@@ -1351,7 +1344,7 @@ function localAnswer(q,it){
   if(/how.*(know|sure|score)|trust|source|believe|accurate|ที่มา/i.test(s))return 'Route comparisons use available OpenStreetMap bicycle access, cycleway, road-class, bridge, surface and mapped traffic-control tags. Missing tags are unknown. There is no live traffic or crash-history feed, so mapped evidence cannot guarantee a safe ride.';
   if(/^(hi|hey|hello|yo|sawasdee|สวัสดี|หวัดดี)\b/.test(s))return th?'สวัสดีครับ! ผมโจ ผู้ช่วยปั่นจักรยานกรุงเทพฯ ถามได้ทุกเรื่องเส้นทาง ความปลอดภัย อุปกรณ์ ซ่อมบำรุง อากาศ หรือวิธีใช้แอป':'Sawasdee! I\'m Joe, your Bangkok cycling copilot. Ask me anything about routes, safety, gear, maintenance, weather, or how to use RideRouter.';
   if(/thank|thanks|ขอบคุณ/.test(s))return th?'ยินดีครับ ขี่ปลอดภัยนะ':'Anytime! Ride safe out there.';
-  if(/who are you|your name|what are you|你是谁|คุณคือใคร|ชื่ออะไร/.test(s))return th?'ผมชื่อโจ ผู้ช่วย AI ปั่นจักรยานของ RideRouter สำหรับกรุงเทพฯ ช่วยเลือกเส้นทางที่ปลอดภัยขึ้นและตอบคำถามเรื่องจักรยาน':'I\'m Joe, RideRouter\'s AI cycling copilot for Bangkok. I help you pick safer routes, understand your telemetry, and answer cycling questions.';
+  if(/who are you|your name|what are you|你是谁|คุณคือใคร|ชื่ออะไร/.test(s))return th?'ผมชื่อโจ ไกด์การปั่นจักรยานในกรุงเทพฯ ของ RideRouter ช่วยดูเส้นทาง ทางเลี้ยว และข้อมูลการเดินทาง':'I’m Joe, RideRouter’s Bangkok cycling guide. I can help with your route, next turn, ride details, and practical cycling questions.';
   if(/flat|puncture|tube|ยางแตก|ยางรั่ว|ปะยาง/.test(s))return th?'ยางแตก: พกช้อนงัดยาง ยางในสำรอง และสูบมือ ถอดล้อ งัดยางออก เปลี่ยนยางใน ประกอบกลับ สูบตามแรงดันข้างยาง':'For a flat: carry tyre levers, a spare tube and a mini-pump. Remove the wheel, lever the tyre off, swap the tube, reseat the bead and inflate to the pressure on the sidewall.';
   if(/brake|เบรค|เบรก|ผ้าเบรค/.test(s))return th?'ตรวจผ้าเบรกบ่อยๆ เปลี่ยนเมื่อบางกว่า 1 มม. หรือแข็งด้าน ทำความสะอาดขอบล้อ/จานเบรก และทดลองเบรกช้าๆ หลังเปลี่ยน':'Check brake pads every few rides. Replace below 1 mm or when glazed. Keep rims/rotors clean and bed in new pads with slow stops.';
   if(/chain|โซ่|squeak/.test(s))return th?'ทำความสะอาดและหยอดน้ำมันโซ่ทุก ~150 กม. หรือหลังโดนฝน เช็ดให้แห้ง เปลี่ยนโซ่เมื่อยืด':'Clean and lube the chain every ~150 km or after rain. Wipe, add a drop per link, wipe excess. Replace when worn.';
@@ -1389,7 +1382,7 @@ function localAnswer(q,it){
     if(/buy|where to buy|cost of bike|price of bike|ราคาจักรยาน|ซื้อจักรยาน|ร้านไหน/i.test(s))return th?'ร้านจักรยานในกรุงเทพฯ มีหลายระดับ เริ่มจากร้านใกล้บ้าน ตรวจขนาดเฟรมให้พอดี และทดลองขี่ก่อนซื้อ งบเริ่มต้นจักรยานเมือง 8,000–20,000 บาท จักรยานพับ/อี-ไบค์สูงกว่า':'Bangkok has bike shops at every level. Start with one near you, check the frame size fits, and test-ride before buying. Entry city bikes run roughly 8,000–20,000 THB; folding and e-bikes cost more.';
     if(/rent|rental|เช่า|เช่าจักรยาน/i.test(s))return th?'มีบริการเช่าจักรยานและทัวร์จักรยานในกรุงเทพฯ หลายเจ้า ตรวจขนาดและสภาพก่อนเช่า พกบัตรประชาชน และสอบถามเงินประกัน/เวลาเช่า ปั่นในสวนหรือทัวร์เมืองเป็นจุดเริ่มที่ดี':'Bangkok has several bike rental and tour operators. Check the size and condition before renting, bring ID, and ask about the deposit and rental window. Park and city-tour rides are a good start.';
     if(/tour|sightseeing|เที่ยว|ทัวร์|สถานที่ท่องเที่ยว/i.test(s))return th?'ทัวร์จักรยานยอดนิยมคือเส้นทางกรุงเทพฯ เก่า ริมเจ้าพระยาและสวนสาธารณะ ปั่นเช้าหรือเย็นเลี่ยงความร้อน ใช้เส้นทางริมคลองและซอยเล็กเพื่อความปลอดภัย':'Popular bike tours cover old Bangkok, the Chao Phraya riverside and the big parks. Ride early or late to avoid heat, and use canal-side paths and small sois for safety.';
-    if(/how.*(work|use)|app|แอป|使用方法|วิธีใช้|how does/i.test(s))return th?'RideRouter เปรียบเทียบเส้นทางจากข้อมูล OpenStreetMap ที่มี แตะการ์ดเพื่อดูถนน พื้นผิว และจุดควบคุมจราจรที่ถูกแมป ข้อมูลอาจไม่ครบ รายงานปัญหาที่เลือกจะบันทึกไว้ในอุปกรณ์และยังไม่เผยแพร่':'RideRouter compares routes using available OpenStreetMap data. Route cards show mapped roads, surfaces and traffic controls when present; gaps are unknown. Issue selections are saved on this device and are not published.';
+    if(/how.*(work|use)|app|แอป|使用方法|วิธีใช้|how does/i.test(s))return th?'RideRouter เปรียบเทียบเส้นทางจากข้อมูลถนนและทางจักรยานที่มีในแผนที่ แตะการ์ดเพื่อดูรายละเอียดถนน พื้นผิว และทางแยก รายงานปัญหาที่ส่งสำเร็จจะแชร์กับผู้ขี่คนอื่น':'RideRouter compares routes using mapped roads and cycling facilities. Tap a route card for road, surface and junction details. Successfully submitted road reports are shared with other riders.';
     if(/coins?|earn coins|how to earn|เหรียญ|ได้เหรียญ|สะสม/i.test(s))return th?'ได้เหรียญจากการปั่น (~2 เหรียญ/กม. + โบนัสพื้นผิวเรียบ) และ +25 เหรียญเมื่อยืนยันเส้นทางหลังจบ ride ที่ถึงจุดหมายด้วย GPS แลกของได้ที่ร้าน':'Earn coins from riding (about 2 per km plus a smooth-surface bonus) and +25 when you validate a route after a GPS-verified ride to the destination. Redeem them at the shop.';
     if(/compare|difference|ต่างกัน|เปรียบเทียบ|which route|เส้นไหนดี/i.test(s))return th?'เร็วที่สุดเน้นเวลาเดินทาง; ปลอดภัยที่สุดเปรียบเทียบประเภทถนนและโครงสร้างพื้นฐานที่ถูกแมป; Scenic มองหาเส้นทางจักรยานและพื้นที่สีเขียวที่มีข้อมูล พร้อมจำกัดทางอ้อม ข้อมูล OSM อาจไม่ครบ':'Fastest prioritizes travel time. Safest compares mapped road and cycling infrastructure. Scenic looks for mapped cycleways and green-space waypoints within detour limits. OSM coverage can be incomplete.';
     if(/traffic|jam|congest|รถติด|จราจร/i.test(s))return th?'เลี่ยงชั่วโมงเร่งด่วน 07:00–10:00 และ 16:00–20:00 ใช้ซอยและทางเลียบคลอง เลือกเส้นทางปลอดภัยของแอปที่หลบถนนใหญ่และทางแยกที่รอไฟนาน':'Avoid rush hour, roughly 07:00–10:00 and 16:00–20:00. Use sois and canal-side paths. The app safest route dodges major roads and long-signal crossings.';
@@ -1406,30 +1399,18 @@ function botAdd(role,text){
   d.firstChild.textContent=text;box.appendChild(d);box.scrollTop=box.scrollHeight;return d.firstChild;
 }
 function streamLocal(el,text,done){let i=0;const w=text.split(' ');const t=setInterval(()=>{i++;el.textContent=w.slice(0,i).join(' ');$('#botMsgs').scrollTop=1e6;if(i>=w.length){clearInterval(t);done()}},38)}
-async function botSend(q){
+function botSend(q){
   q=q.trim();if(!q||bot.busy)return;bot.busy=true;botAdd('user',q);bot.history.push({role:'user',text:q});$('#botInput').value='';
-  if(/weather|rain|sun|sunny|forecast|ฝน|อากาศ|แดด|พยากรณ์/i.test(q))await refreshWeather(true);
   const it=intent(q);if(it){if(it.a==='route'){selectRoute(it.id,{silent:true})}else if(it.a==='tab'){setTab(it.id)}else if(it.a==='start'){botClose();setTimeout(()=>chooseMode(state.active),400)}}
   const el=botAdd('bot','');el.innerHTML='<span class="dots"><i></i><i></i><i></i></span>';
-  const finish=t=>{bot.history.push({role:'bot',text:t});bot.busy=false;if(bot.speak)Voice.say(t,true)};
-  let aiError='';let ok=false;
-  try{const hist=bot.history.slice(-7,-1).map(m=>`${m.role==='user'?'Rider':'Joe'}: ${m.text}`).join('\n');
-  const res=await fetch('/api/joe',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({question:q,context:botCtx()+`${it?`\nApp action already done: ${it.a} ${it.id||''}`:''}`,history:hist,stream:true})});
-  if(!res.ok){const data=await res.json().catch(()=>null);throw new Error(data&&data.error?data.error:`Joe request failed (${res.status}).`)}
-  const reader=res.body.getReader();const dec=new TextDecoder();let full='';
-  while(true){const{done,value}=await reader.read();if(done)break;full+=dec.decode(value,{stream:true});el.textContent=full;$('#botMsgs').scrollTop=1e6;}
-  if(!full.trim())throw new Error('Gemini returned an empty answer.');ok=true;finish(full.trim())}catch(e){ok=false;aiError=e instanceof Error?e.message:'AI request failed.'}
-  if(!ok){
-    const t=aiError?`${localAnswer(q,it)}\n\nAI service detail: ${aiError}`:localAnswer(q,it);
-    el.textContent='';streamLocal(el,t,()=>finish(t));
-  }
+  const text=localAnswer(q,it);streamLocal(el,text,()=>{bot.history.push({role:'bot',text});bot.busy=false;if(bot.speak)Voice.say(text,true)});
 }
 function botOpen(){
   bot.open=true;$('#bot').classList.remove('translate-x-full');$('#bot').setAttribute('aria-hidden','false');$('#botScrim').classList.remove('pointer-events-none','opacity-0');
   document.body.classList.add('joe-open');hideJoePopup();
-  if(!$('#botMsgs').children.length){botAdd('bot',"Sawasdee! I’m Joe, your Bangkok cycling copilot. Ask me anything about routes, flooding, weather, traffic, road rules, bike safety, telemetry, or this app. I’ll use your current ride context and tell you when live data is unavailable. What do you need?")}
+  if(!$('#botMsgs').children.length){botAdd('bot',"Sawasdee! I’m Joe. I can help you choose a route, understand the next turn, find mapped bike stops and U-lock locations, and share practical Bangkok cycling tips. What would help with your ride?")}
   setTimeout(()=>$('#botInput').focus({preventScroll:true}),350);
-  $('#botStatus').textContent='AI cycling copilot · Bangkok';$('#botDot').style.background='#34d399';
+  $('#botStatus').textContent='Bangkok cycling guide';$('#botDot').style.background='#34d399';
 }
 function botClose(){bot.open=false;$('#bot').classList.add('translate-x-full');$('#bot').setAttribute('aria-hidden','true');$('#botScrim').classList.add('pointer-events-none','opacity-0');document.body.classList.remove('joe-open')}
 
@@ -1731,8 +1712,8 @@ async function loadReal(fit){
     state.loading='';state.routes=[fast,scen,pend];state.routes.forEach(r=>r.delta=r.mins-fast.mins);
     renderCards();drawRoutes();typeInsight();setTimeout(scrollToActive,30);if(fit)fitView(allPts(),800);
     const bounded=(promise,ms)=>Promise.race([promise,new Promise(resolve=>setTimeout(()=>resolve(null),ms))]);prefetch([d[0],s2[0]]);const sr=safeRoute(A,B,[d[0],s2[0]]).catch(e=>{console.error(e);return null});elevInto(fast,d[0]);
-    /* Load community hazard reports before scoring so they can inform Safety. */
-    if(!rrReportsPromise)rrReportsPromise=fetch('https://mishbgyzhswkiccvwnpi.supabase.co/rest/v1/road_reports?select=id,report_type,latitude,longitude,created_at,expires_at&expires_at=gt.'+encodeURIComponent(new Date().toISOString())+'&order=created_at.desc&limit=120',{headers:{apikey:'sb_publishable_jVpZFihicDaNDx1CPEQabA_ryiCqOq9'},signal:AbortSignal.timeout(4000)}).then(r=>r.ok?r.json():[]).then(j=>{rrReports=Array.isArray(j)?j.filter(x=>Number.isFinite(x.latitude)&&Number.isFinite(x.longitude)):[];rrReportsAt=Date.now()}).catch(()=>{rrReportsPromise=null});
+    /* Load shared community hazards through the same-origin report endpoint. */
+    if(!rrReportsPromise)rrReportsPromise=fetch('/api/reports',{headers:{accept:'application/json'},signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.json():[]).then(j=>{rrReports=Array.isArray(j)?j.filter(x=>Number.isFinite(x.latitude)&&Number.isFinite(x.longitude)):[];rrReportsAt=Date.now()}).catch(()=>{rrReportsPromise=null});
     await Promise.race([rrReportsPromise,new Promise(r=>setTimeout(r,2500))]);
     const[o2,...xs]=(await bounded(c.rest,1800))||[[]];if(tok!==lrTok)return;
     const all=[d[0],s2[0]],key=r=>Math.round(r.distance/25)+'_'+Math.round(r.duration/20),seen=all.map(key);
@@ -1793,23 +1774,6 @@ async function loadReal(fit){
     if(idx>0)elevInto(safe,all[idx]);if(bal)elevInto(bal,all[bi]);if(fit&&idx>1)fitView(allPts(),700);
     if(!ann)toast('Routes loaded, but the complete road scan failed: '+osmErr,'warn');
     else toast((idx===0?'No lower-stress candidate outranked Fastest in this comparison':`Compared ${ann.tiles.ways.toLocaleString()} OpenStreetMap roads`)+(state.avoidNote?' '+state.avoidNote:''),'ok');
-    // Show closest U-lock for this route
-    if(window.__rrParkingFeatures && window.__rrParkingFeatures.length){
-      const routePts = state.routes.find(r=>r.id===state.active)?.ll || [];
-      if(routePts.length){
-        let best=null,bd=1e9;
-        window.__rrParkingFeatures.forEach(f=>{
-          for(let i=0;i<routePts.length;i+=4){
-            const d=hav(routePts[i],[f.lat,f.lon]);
-            if(d<bd){bd=d;best=f}
-          }
-        });
-        if(best && bd<2000){
-          const name=best.tags?.name||best.tags?.['name:en']||'U-lock';
-          openModal(`<div class="p-5"><div class="eyebrow">Closest U-lock for your route</div><h3 class="font-display mt-1 text-[22px] font-bold leading-tight">${esc(name)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">This is the nearest mapped U-lock to your route, about ${Math.round(bd)} m away. OSM data is not independently verified — check the stand on site before locking.</p><div class="mt-4 grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Close</button><button class="btn-neon" data-act="parking-route-here" data-lat="${best.lat}" data-lng="${best.lon}">Route here</button></div></div>`);
-        }
-      }
-    }
     }
   catch(e){if(tok===lrTok){console.error(e);const m=location.protocol==='file:'?'You opened the file directly. Use your https link for the real map.':'Could not load routes. Step: '+lrStep+' ('+((e&&e.message)||'blocked or timed out')+').';state.loading='';state.fail=m;renderCards();showErr(m)}}}
 function showErr(m){const e=$('#err');e.hidden=false;e.innerHTML=`<div class="flex items-start gap-2 p-2.5 text-[12px] leading-snug text-rose-200">${ic('alert','mt-0.5 h-4 w-4')}<span class="flex-1">${esc(m)}</span><button class="btn-ghost !py-1" data-act="retry">Retry</button></div>`}
@@ -1838,6 +1802,7 @@ function safeBadges(r){if(!r.real)return safeBadge('alert','Demo geometry: no re
 /* Keep the known pickup listing and add only explicit OSM bike shops/rentals.
    A missing storefront image does not prove that a business is closed. */
 const SHOP_PINS=[PICKUP_SHOP];
+/* Joe uses only browser speech synthesis - no external AI or ElevenLabs calls. */
 function appendOsmListings(elements){const seen=new Set(SHOP_PINS.map(s=>s.n.toLowerCase()+'|'+s.lat.toFixed(3)+'|'+s.lng.toFixed(3))),maximum=40;let count=SHOP_PINS.length-1;(elements||[]).forEach(e=>{if(count>=maximum)return;const t=e.tags||{},lat=Number(e.lat??e.center?.lat),lng=Number(e.lon??e.center?.lon??e.center?.lng),n=t.name||t['name:en'];if(!n||!Number.isFinite(lat)||!Number.isFinite(lng)||lat<13.45||lat>14||lng<100.3||lng>100.98)return;const key=n.toLowerCase()+'|'+lat.toFixed(3)+'|'+lng.toFixed(3);if(seen.has(key))return;seen.add(key);const address=[t['addr:housenumber'],t['addr:street'],t['addr:district']||t['addr:suburb']].filter(Boolean).join(' '),listingType=t.amenity==='bicycle_rental'?'OpenStreetMap bike rental':t['service:bicycle:repair']==='yes'?'OpenStreetMap bicycle repair':t.shop==='bicycle'||t.craft==='bicycle'?'OpenStreetMap bicycle shop':t.amenity==='cafe'?'OpenStreetMap bike cafe':'OpenStreetMap bike cafe';SHOP_PINS.push({id:'osm_'+hash(key),n,th:n,lat,lng,address:address||'Bangkok · OpenStreetMap listing',xy:proj(lat,lng),t:'shop',verified:false,listingType,openingHours:t.opening_hours||''});count++})}
 async function loadBikeCafePins(){try{const j=await jf('/api/osm/listings?kind=all',{headers:{accept:'application/json'}},9000);appendOsmListings(j.elements);drawRoutes()}catch(e){}}
 const SBFN='https://mishbgyzhswkiccvwnpi.supabase.co/functions/v1',SBKEY='sb_publishable_jVpZFihicDaNDx1CPEQabA_ryiCqOq9';
@@ -1846,9 +1811,11 @@ let cityAlerts=[],shopPing=null;
 function cityPinSvg(){let h='';
   cityAlerts.forEach((a,ai)=>{if(!Number.isFinite(a.latitude)||!Number.isFinite(a.longitude))return;const[x,y]=proj(a.latitude,a.longitude),st=ALERT_STYLE[a.alert_type]||ALERT_STYLE.other;
     h+=`<g class="mk" data-ai="${ai}" data-x="${x.toFixed(1)}" data-y="${y.toFixed(1)}"><circle r="12" fill="${st[0]}" opacity=".3" class="pulse"/><circle r="7.5" fill="#060a10" stroke="${st[0]}" stroke-width="2"/><text y="2.8" text-anchor="middle" font-size="8" font-weight="700" fill="${st[0]}">${st[1]}</text></g>`});
+  rrReports.forEach((r,ri)=>{if(!Number.isFinite(r.latitude)||!Number.isFinite(r.longitude))return;const[x,y]=proj(r.latitude,r.longitude);
+    h+=`<g class="mk" data-ri="${ri}" data-x="${x.toFixed(1)}" data-y="${y.toFixed(1)}"><circle r="11" fill="#fb7185" opacity=".28" class="pulse"/><circle r="7" fill="#060a10" stroke="#fb7185" stroke-width="2"/><text y="2.7" text-anchor="middle" font-size="8" font-weight="700" fill="#fb7185">!</text></g>`});
   SHOP_PINS.forEach(s=>{const cafe=s.listingType==='OpenStreetMap bike cafe',label=cafe?'C':'B',color=cafe?'#fb923c':'#34d399';h+=`<g class="mk" data-x="${s.xy[0].toFixed(1)}" data-y="${s.xy[1].toFixed(1)}"><circle r="12" fill="${color}" opacity=".3" class="pulse"/><circle r="7.5" fill="#060a10" stroke="${color}" stroke-width="2"/><text y="2.8" text-anchor="middle" font-size="8" font-weight="700" fill="${color}">${label}</text></g>`});
   return h}
-async function refreshCityAlerts(){try{const r=await fetch(SBFN+'/city-alerts',{headers:{apikey:SBKEY}});if(!r.ok)return;const j=await r.json();if(Array.isArray(j.alerts)){cityAlerts=j.alerts;drawRoutes();if(EXTRA.me)proximityCheck(EXTRA.me.xy[0],EXTRA.me.xy[1]);routePassCheck()}}catch(e){}}
+async function refreshCityAlerts(){try{const[ar,rr]=await Promise.all([fetch(SBFN+'/city-alerts',{headers:{apikey:SBKEY}}).then(r=>r.ok?r.json():null).catch(()=>null),fetch('/api/reports',{headers:{accept:'application/json'},signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.json():null).catch(()=>null)]);if(ar&&Array.isArray(ar.alerts))cityAlerts=ar.alerts;if(Array.isArray(rr)){rrReports=rr.filter(x=>Number.isFinite(x.latitude)&&Number.isFinite(x.longitude));rrReportsAt=Date.now()}drawRoutes();if(EXTRA.me)proximityCheck(EXTRA.me.xy[0],EXTRA.me.xy[1]);routePassCheck()}catch(e){}}
 window.__rrRefreshAlerts=refreshCityAlerts;
 function showBanner(title,sub,kind,obj){let b=$('#rrBanner');
   if(!b){b=document.createElement('div');b.id='rrBanner';b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top,0px));z-index:88;max-width:min(92vw,440px);display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(7,15,26,.96);border:1px solid #29425a;color:#e8eef7;font-size:12.5px;box-shadow:0 14px 34px rgba(0,0,0,.5)';document.body.appendChild(b)}
@@ -1865,10 +1832,12 @@ function proximityCheck(x,y){const now=Date.now(),[la,ln]=unproj(x,y);let shop=n
 const MARKS=$('#marks');if(MARKS)MARKS.addEventListener('pointerover',e=>{const g=e.target.closest?e.target.closest('g.mk'):null;if(!g||g.dataset.ai==null)return;const a=cityAlerts[+g.dataset.ai];if(a)toast(a.title+(a.place_text?' — '+a.place_text:'')+(a.source_url?' · tap the pin for the news link':''),'info')});
 function pinHit(e){const r=viewRect(),wx=(e.clientX-r.left-cam.tx)/cam.k,wy=(e.clientY-r.top-cam.ty)/cam.k;let best=null,bd=16/cam.k;
   cityAlerts.forEach(a=>{if(!Number.isFinite(a.latitude))return;const[x,y]=proj(a.latitude,a.longitude),d=Math.hypot(x-wx,y-wy);if(d<bd){bd=d;best={type:'alert',a}}});
+  if(!best)rrReports.forEach(rep=>{if(!Number.isFinite(rep.latitude))return;const[x,y]=proj(rep.latitude,rep.longitude),d=Math.hypot(x-wx,y-wy);if(d<bd){bd=d;best={type:'report',rep}}});
   if(!best)SHOP_PINS.forEach(s=>{const d=Math.hypot(s.xy[0]-wx,s.xy[1]-wy);if(d<bd){bd=d;best={type:'shop',s}}});
   if(!best)return false;
   if(best.type==='shop'){const s=best.s;
         openModal(`<div class="p-5"><div class="eyebrow">${s.verified?'Pickup shop':(s.listingType||'OpenStreetMap listing')}</div><h3 class="font-display mt-1 text-[24px] font-bold leading-tight">${esc(s.n)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${esc(s.address||'Bangkok')}</p><div class="mt-3 grid grid-cols-2 gap-2"><button class="btn-ghost" data-act="closeModal">Close</button><button class="btn-neon" data-act="shopGo" data-id="${s.id}">Route here</button></div></div>`)}
+  else if(best.type==='report'){const rep=best.rep,info=RR_REPORT_TYPES[rep.report_type]||{label:String(rep.report_type||'Road issue').replace(/_/g,' ')};openModal(`<div class="p-5"><div class="eyebrow">Community report · unverified</div><h3 class="font-display mt-1 text-[22px] font-bold leading-tight">${esc(info.label)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${esc(rep.note||'Pinned by a rider on the map.')}</p>${rep.created_at?`<p class="mt-2 text-[11px] text-slate-500">Reported ${esc(new Date(rep.created_at).toLocaleString())}</p>`:''}<button class="btn-ghost mt-3 w-full" data-act="closeModal">Close</button></div>`)}
   else{const a=best.a,sourceLabel=a.source==='community'?'Community report · unverified':a.source==='news_feed'?'External feed · not independently verified':'Source unknown';openModal(`<div class="p-5"><div class="eyebrow">${sourceLabel} · ${esc(a.alert_type)}</div><h3 class="font-display mt-1 text-[22px] font-bold leading-tight">${esc(a.title)}</h3><p class="mt-2 text-[13px] leading-snug text-slate-300">${esc(a.place_text||'Location pinned on the map')}${a.note?' — '+esc(a.note):''}</p>${a.created_at?`<p class="mt-2 text-[11px] text-slate-500">Reported ${esc(new Date(a.created_at).toLocaleString())}${a.expires_at?` · expires ${esc(new Date(a.expires_at).toLocaleString())}`:''}</p>`:''}${a.source_url?`<a class="btn-ghost mt-4 flex w-full" href="${esc(a.source_url)}" target="_blank" rel="noopener">Read the latest news</a>`:''}<button class="btn-ghost mt-2 w-full" data-act="closeModal">Close</button></div>`)}
   return true}
 /* ---- start dialog + live mode ---- */
@@ -1926,7 +1895,7 @@ function renderVoiceUI(){
   sw('#swVoice',state.voice);sw('#swSfx',state.sfx);
   $$('.langbtn').forEach(b=>{const on=b.dataset.lang===state.lang;b.style.background=on?'rgba(52,211,153,.2)':'';b.style.color=on?'#6ee7b7':'#94a3b8'});
   $('#voiceBtn').innerHTML=ic(state.voice?'volume':'mute','h-5 w-5');$('#voiceBtn').classList.toggle('on',state.voice);
-  $('#hudVoice').innerHTML=ic(state.voice?'volume':'mute','h-5 w-5');$('#engineTag').textContent=(CFG.ELEVEN_PROXY||CFG.ELEVEN_KEY)?'ELEVENLABS':'BROWSER VOICE';
+  $('#hudVoice').innerHTML=ic(state.voice?'volume':'mute','h-5 w-5');$('#engineTag').textContent='VOICE READY';
   $$('.multbtn').forEach(b=>{const on=+b.dataset.mult===state.mult;b.style.background=on?'rgba(52,211,153,.2)':'';b.style.color=on?'#6ee7b7':'#94a3b8'});
   $('#botSpeak').innerHTML=ic(bot.speak?'volume':'mute','h-5 w-5');$('#botSpeak').classList.toggle('on',bot.speak);
 }
@@ -2053,45 +2022,45 @@ init();locateMe(false);loadReal(true);
 </script>
 
 <style>
-  #safetyDock{position:fixed;right:18px;bottom:18px;z-index:80;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}
+  #safetyDock{position:fixed;right:12px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 174px)!important;z-index:84!important;pointer-events:none}
+  #safetyDock>.quick-dock,#safetyDock>#reportPop{pointer-events:auto}
+  #safetyDock .quick-dock{display:flex;flex-direction:column;align-items:flex-end}
   #safetyDock>*{pointer-events:auto}
   .quick-dock{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
   .quick-action{display:inline-flex;align-items:center;gap:7px;border:1px solid #29425a;border-radius:999px;background:rgba(7,15,26,.94);padding:9px 12px;color:#e8eef7;font-size:12px;font-weight:700;box-shadow:0 10px 25px rgba(0,0,0,.3);backdrop-filter:blur(14px)}
   .quick-action:hover{border-color:#34d399;background:#10241f;transform:translateY(-1px)}
-  .quick-action.warn{border-color:#fbbf2466;color:#fde68a}.quick-action.report{border-color:#fb718566;color:#fecdd3}
-  .safety-pop{width:min(220px,calc(100vw - 30px));border:1px solid #29425a;border-radius:12px;background:rgba(7,15,26,.97);padding:9px;box-shadow:0 20px 60px rgba(0,0,0,.45);backdrop-filter:blur(18px)}
+  .quick-action.warn{border-color:#fbbf2466;color:#fde68a;display:none}.quick-action.report{width:52px;height:52px;min-height:52px;padding:0!important;border-radius:50%!important;justify-content:center;background:#06150d!important;border:1px solid rgba(61,255,143,.55)!important;color:#3dff8f!important;box-shadow:0 8px 24px #0009}
+  .safety-pop{width:min(460px,calc(100vw - 20px));max-height:min(78vh,680px);overflow:auto;padding:20px 16px 16px;border:1px solid rgba(61,255,143,.28);border-radius:24px;background:#07110d;box-shadow:0 28px 90px #000b}
   .safety-pop h2{margin:0;font-size:15px}.safety-pop p{margin:6px 0 0;color:#9db0c8;font-size:12px;line-height:1.45}.safety-status{margin-top:11px;border-radius:10px;padding:10px;background:#10241f;color:#a7f3d0;font-size:12px;line-height:1.4}.safety-status.warn{background:#302610;color:#fde68a}.safety-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:11px}.safety-grid button{border:1px solid #29425a;border-radius:9px;background:#0c1725;padding:9px;color:#dbeafe;font-size:12px;font-weight:700}.safety-grid button:hover{border-color:#34d399}.report-note{width:100%;box-sizing:border-box;margin-top:8px;border:1px solid #29425a;border-radius:9px;background:#0c1725;padding:9px;color:#e8eef7;font:12px Figtree,sans-serif}
-  .report-types{display:grid;grid-template-columns:repeat(5,32px);gap:4px;margin-top:8px}
-  .hazard-circle{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;border:1px solid #fb718566;background:#0c1725;color:#fecdd3;cursor:pointer;flex:none}
-  .hazard-circle svg{width:17px;height:17px}
-  .hazard-circle:hover{border-color:#fb7185;background:#1a0b10}
-  .hazard-circle:disabled{opacity:.45;cursor:wait}
+  .report-types{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
+    .report-choice{width:auto;height:70px;min-height:70px;display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:0 12px;border-radius:16px;border:1px solid #213b2b;background:#0b1b11;color:#dfffea;text-align:left;cursor:pointer}
+    .report-choice svg{width:28px;height:28px;flex:none;color:#3dff8f}
+    .report-choice::after{content:attr(aria-label);font:600 13px Figtree,sans-serif}
+    .report-choice:hover{border-color:#3dff8f;background:#102819}
+    .report-choice:disabled{opacity:.45;cursor:wait}
   .hazard-confirm{margin-top:8px;border:1px solid #29425a;border-radius:9px;background:#0c1725;padding:8px 10px;color:#dbeafe;font-size:12px;font-weight:700;width:100%}
   .hazard-confirm:hover{border-color:#34d399}
   #reportPop>p:first-of-type{display:none}.safety-pop h2{font-size:13px}.safety-status{padding:7px;font-size:11px}
   @media(max-width:640px){#safetyDock{right:10px;bottom:10px}.quick-action{min-height:44px;padding:8px 10px;border-radius:14px;font-size:11px}.safety-pop{max-height:52vh;overflow:auto}}
-  body.mobile-ui.riding #safetyDock,body.phone.riding #safetyDock{display:flex!important;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 160px);gap:6px;z-index:45}
-  body.mobile-ui.riding .quick-dock,body.phone.riding .quick-dock{flex-direction:column;gap:6px}
-  body.mobile-ui.riding .quick-action,body.phone.riding .quick-action{min-height:44px;padding:8px 10px;border-radius:14px;font-size:11px;box-shadow:0 5px 16px #0008}
-  body.mobile-ui.riding #safetyDock .safety-pop,body.phone.riding #safetyDock .safety-pop{max-height:42vh;width:min(340px,calc(100vw - 24px))}
-  body.mobile-ui.riding #safetyDock .quick-action span,body.phone.riding #safetyDock .quick-action span{display:inline}
-  body.phone.riding #weatherPop:not([hidden]),body.phone.riding #reportPop:not([hidden]){display:block!important}
+  body.mobile-ui.riding #safetyDock,body.phone.riding #safetyDock{display:flex!important;right:10px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 164px)!important}
+    body.mobile-ui.riding .quick-dock,body.phone.riding .quick-dock{flex-direction:column;gap:6px}
+    body.mobile-ui.riding .quick-action,body.phone.riding .quick-action{min-height:44px;padding:8px 10px;border-radius:14px;font-size:11px;box-shadow:0 5px 16px #0008}
+    body.mobile-ui.riding #safetyDock .safety-pop,body.phone.riding #safetyDock .safety-pop{max-height:42vh;width:min(340px,calc(100vw - 24px))}
+    body.mobile-ui.riding #safetyDock .quick-action span,body.phone.riding #safetyDock .quick-action span{display:inline}
+    body.phone.riding #reportPop:not([hidden]){display:block!important}
   body.riding #joePopup{display:none!important}
   #joePopup{display:none!important}
   @media(pointer:coarse){.icon-btn{height:3rem;width:3rem}.btn-ghost,.btn-neon{min-height:44px}}
   @media(max-width:1023px){#mapCtl{top:13.25rem}#mapCtl:has(~ #cards-wrap:not(.compact)){visibility:hidden}}
 </style>
 <div id="safetyDock" aria-label="Rider safety tools">
-  <div id="weatherPop" class="safety-pop" hidden role="status" aria-live="polite"><h2>Live conditions near you</h2><p>Check weather only after stopping somewhere safe and away from traffic.</p><p id="weatherText">Use your location to check current rain and wind. Flood conditions can differ from the forecast.</p><div class="safety-grid"><button id="weatherLocate" type="button">Check my location</button><button id="weatherSpeak" type="button">Read aloud</button></div></div>
-  <div id="reportPop" class="safety-pop" hidden><h2>Report a road issue</h2><p>Stop somewhere safe first. Reports publish to the community immediately (no sign-in) and are unverified — a single report only softens a route score, it never bans a road. Never include names, home or school details.</p><div class="report-types" aria-label="Report a hazard — tap an icon"><button type="button" class="report-choice hazard-circle" data-report-type="crash" aria-label="Crash or collision" title="Crash / collision"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16v-4l2-5h12l2 5v4"/><circle cx="7.5" cy="16" r="2"/><circle cx="16.5" cy="16" r="2"/><path d="M12 2v3M9.5 3.5 12 6l2.5-2.5"/></svg></button><button type="button" class="report-choice hazard-circle" data-report-type="pothole" aria-label="Pothole" title="Pothole"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17c3-4 6-6 9-6s6 2 9 6"/><path d="M2 21h20"/><path d="M8 11 6 7M16 11l2-4"/></svg></button><button type="button" class="report-choice hazard-circle" data-report-type="drain_cover" aria-label="Dangerous drain cover" title="Dangerous drain cover"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7.5 6v12M12 6v12M16.5 6v12"/></svg></button><button type="button" class="report-choice hazard-circle" data-report-type="blocked_lane" aria-label="Blocked bike lane" title="Blocked bike lane"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8l5 5v8l-5 5H8l-5-5V8l5-5Z"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/></svg></button><button type="button" class="report-choice hazard-circle" data-report-type="unsafe_intersection" aria-label="Unsafe intersection" title="Unsafe intersection"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="3"/></svg></button><button type="button" class="report-choice hazard-circle" data-report-type="difficult_crossing" aria-label="Difficult crossing" title="Difficult crossing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4v16M10 4v16M15 4v16M20 4v16"/></svg></button><button type="button" class="report-choice hazard-circle" data-report-type="construction" aria-label="Construction" title="Construction"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17a8 8 0 0 1 6-7.8V7h4v2.2A8 8 0 0 1 20 17"/><path d="M2 17h20v3H2z"/></svg></button><button type="button" class="report-choice hazard-circle" data-report-type="flood" aria-label="Flooding" title="Flooding"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M2 13c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M2 18c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></svg></button><button type="button" class="report-choice hazard-circle" data-report-type="obstruction" aria-label="Road obstruction" title="Road obstruction"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 7 15h10L12 3Z"/><path d="M9.5 9h5"/><path d="M4 21h16M6 15h12"/></svg></button><button type="button" class="report-choice hazard-circle" data-report-type="other" aria-label="Other hazard" title="Other hazard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10.3 3.9-8.5 14.7A2 2 0 0 0 3.5 21.5h17a2 2 0 0 0 1.7-2.9L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg></button></div><input id="reportNote" class="report-note" maxlength="240" placeholder="Optional detail (no names or personal details)" aria-label="Optional report detail"><p class="report-status" role="status" aria-live="polite"></p></div>
-  <div class="quick-dock"><button id="weatherBtn" class="quick-action warn" type="button" aria-expanded="false"><span aria-hidden="true">WX</span><span>Weather / flood</span></button><button id="reportBtn" class="quick-action report" type="button" aria-expanded="false"><span aria-hidden="true">!</span><span>Report issue</span></button></div>
-</div>
+  <div id="reportPop" class="safety-pop" hidden><h2>Report a road issue</h2><p>Stop somewhere safe first. Reports publish to the community immediately (no sign-in) and are unverified — a single report only softens a route score, it never bans a road. Never include names, home or school details.</p><div class="report-types" aria-label="Report a hazard — tap an icon"><button type="button" class="report-choice" data-report-type="crash" aria-label="Crash or collision" title="Crash / collision"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16v-4l2-5h12l2 5v4"/><circle cx="7.5" cy="16" r="2"/><circle cx="16.5" cy="16" r="2"/><path d="M12 2v3M9.5 3.5 12 6l2.5-2.5"/></svg></button><button type="button" class="report-choice" data-report-type="pothole" aria-label="Pothole" title="Pothole"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17c3-4 6-6 9-6s6 2 9 6"/><path d="M2 21h20"/><path d="M8 11 6 7M16 11l2-4"/></svg></button><button type="button" class="report-choice" data-report-type="drain_cover" aria-label="Dangerous drain cover" title="Dangerous drain cover"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7.5 6v12M12 6v12M16.5 6v12"/></svg></button><button type="button" class="report-choice" data-report-type="blocked_lane" aria-label="Blocked bike lane" title="Blocked bike lane"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8l5 5v8l-5 5H8l-5-5V8l5-5Z"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/></svg></button><button type="button" class="report-choice" data-report-type="unsafe_intersection" aria-label="Unsafe intersection" title="Unsafe intersection"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="3"/></svg></button><button type="button" class="report-choice" data-report-type="difficult_crossing" aria-label="Difficult crossing" title="Difficult crossing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4v16M10 4v16M15 4v16M20 4v16"/></svg></button><button type="button" class="report-choice" data-report-type="construction" aria-label="Construction" title="Construction"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17a8 8 0 0 1 6-7.8V7h4v2.2A8 8 0 0 1 20 17"/><path d="M2 17h20v3H2z"/></svg></button><button type="button" class="report-choice" data-report-type="flood" aria-label="Flooding" title="Flooding"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M2 13c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M2 18c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></svg></button><button type="button" class="report-choice" data-report-type="obstruction" aria-label="Road obstruction" title="Road obstruction"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 7 15h10L12 3Z"/><path d="M9.5 9h5"/><path d="M4 21h16M6 15h12"/></svg></button><button type="button" class="report-choice" data-report-type="other" aria-label="Other hazard" title="Other hazard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10.3 3.9-8.5 14.7A2 2 0 0 0 3.5 21.5h17a2 2 0 0 0 1.7-2.9L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg></button></div><input id="reportNote" class="report-note" maxlength="240" placeholder="Optional detail (no names or personal details)" aria-label="Optional report detail"><p class="report-status" role="status" aria-live="polite"></p></div>
+    <div class="quick-dock"><button id="reportBtn" class="quick-action report" type="button" aria-expanded="false"><span aria-hidden="true">!</span><span>Report issue</span></button></div>
+  </div>
 <script>
 (function(){
-  const $=id=>document.getElementById(id), weatherBtn=$('weatherBtn'), weatherPop=$('weatherPop'), reportBtn=$('reportBtn'), reportPop=$('reportPop');
-  const SB_URL='https://mishbgyzhswkiccvwnpi.supabase.co', SB_KEY='sb_publishable_jVpZFihicDaNDx1CPEQabA_ryiCqOq9';
-  let lastWeather='', riderPosition=null, activeReports=[];
-  const sbHeaders={'apikey':SB_KEY,'Content-Type':'application/json','Prefer':'return=representation'};
+  const $=id=>document.getElementById(id), reportBtn=$('reportBtn'), reportPop=$('reportPop');
+  let activeReports=[];
   let reportInFlight=false;
   const reportStatus=text=>{const status=reportPop.querySelector('.report-status');if(status)status.textContent=text};
   const REPORT_HRS={crash:12,flood:12,blocked_lane:24,obstruction:24,other:24,construction:48,unsafe_intersection:48,difficult_crossing:48,difficult_junction:48,pothole:72,drain_cover:72,surface_damage:72};
@@ -2104,7 +2073,7 @@ init();locateMe(false);loadReal(true);
       const draft={report_type:button.dataset.reportType,note:$('reportNote').value.trim().slice(0,240),latitude:lat,longitude:lon,severity:'medium',expires_at:new Date(Date.now()+hrs*36e5).toISOString()};
       fetch('/api/reports',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(draft),signal:AbortSignal.timeout(10000)})
         .then(async r=>{if(!r.ok){const d=await r.json().catch(()=>null);throw new Error(d?.error||`HTTP ${r.status}`)}return r.json()})
-        .then(()=>{reportStatus('Report published to the community. It will softly affect Safety scoring nearby.');loadReports();if(window.__rrReportsChanged)window.__rrReportsChanged();setTimeout(()=>{reportPop.hidden=true;reportBtn.setAttribute('aria-expanded','false')},1200)})
+        .then(result=>{reportStatus(result.sheetConfigured?(result.sheetSynced?'Report shared with riders and added to the private sheet.':'Report shared with riders; the private sheet did not sync.'):'Report shared with riders. Private spreadsheet export is not configured.');loadReports();if(window.__rrReportsChanged)window.__rrReportsChanged();setTimeout(()=>{reportPop.hidden=true;reportBtn.setAttribute('aria-expanded','false')},1600)})
         .catch(error=>{reportStatus(`Publish failed: ${String(error?.message||'network error').slice(0,160)}`)})
         .finally(finish);
     };
@@ -2114,15 +2083,15 @@ init();locateMe(false);loadReal(true);
     }catch(error){reportStatus('This device could not send the report. Check settings and try again.');finish()}
   }
   document.addEventListener('click',event=>{
-    const button=event.target.closest?.('#weatherBtn,#reportBtn,.report-choice');if(!button)return;
+    const button=event.target.closest?.('#reportBtn,.report-choice');if(!button)return;
     const isChoice=button.matches('.report-choice'),moving=document.body.classList.contains('riding')&&!window.__rrCanUseSafetyTools?.();
-    if(moving){event.preventDefault();event.stopImmediatePropagation();const pop=button.id==='weatherBtn'?weatherPop:reportPop;reportPop.querySelector('.safety-status')?.remove();const warning=document.createElement('p');warning.className='safety-status warn';warning.textContent='Pause riding and stop safely off the road before using this tool. Do not use it in traffic or an intersection.';pop.prepend(warning);pop.hidden=false;return}
+    if(moving){event.preventDefault();event.stopImmediatePropagation();reportPop.querySelector('.safety-status')?.remove();const warning=document.createElement('p');warning.className='safety-status warn';warning.textContent='Pause riding and stop safely off the road before using this tool. Do not use it in traffic or an intersection.';reportPop.prepend(warning);reportPop.hidden=false;return}
     if(!isChoice)return;
     event.preventDefault();event.stopImmediatePropagation();
     reportStatus('Publishing report…');submitReport(button);
   },true);
   function speak(text){if(!('speechSynthesis' in window)){return} window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=(document.documentElement.lang||'en').startsWith('th')?'th-TH':'en-US';u.rate=.98;window.speechSynthesis.speak(u)}
-  function toggle(pop,btn){const open=pop.hidden;weatherPop.hidden=true;reportPop.hidden=true;weatherBtn.setAttribute('aria-expanded','false');reportBtn.setAttribute('aria-expanded','false');pop.hidden=!open;btn.setAttribute('aria-expanded',String(open));if(open&&pop===reportPop)loadReports()}
+  function toggle(pop,btn){const open=pop.hidden;reportPop.hidden=true;reportBtn.setAttribute('aria-expanded','false');pop.hidden=!open;btn.setAttribute('aria-expanded',String(open));if(open&&pop===reportPop)loadReports()}
   function renderReports(){
     const old=$('reportList');if(old)old.remove();if(!activeReports.length)return;
     const box=document.createElement('div');box.id='reportList';box.className='safety-status';
@@ -2141,8 +2110,8 @@ init();locateMe(false);loadReal(true);
     });
     $('reportPop').appendChild(box);
   }
-  async function loadReports(){try{const r=await fetch(SB_URL+'/rest/v1/road_reports?select=id,report_type,latitude,longitude,created_at,expires_at&expires_at=gt.'+encodeURIComponent(new Date().toISOString())+'&order=created_at.desc&limit=120',{headers:sbHeaders});if(!r.ok)throw new Error('reports '+r.status);activeReports=await r.json();renderReports()}catch(e){activeReports=[]}}
-  window.__rrReportsChanged=()=>{if(window.__rrResetReports)window.__rrResetReports()};
+  async function loadReports(){try{const r=await fetch('/api/reports',{headers:{accept:'application/json'},signal:AbortSignal.timeout(8000)});if(!r.ok)throw new Error('reports '+r.status);activeReports=await r.json();renderReports()}catch(e){activeReports=[]}}
+  window.__rrReportsChanged=()=>{if(window.__rrResetReports)window.__rrResetReports();window.__rrRefreshAlerts?.()};
   /* Confirm a hazard is still present: adds a fresh confirming report at the
      same place/type, which refreshes its scoring weight without editing others. */
   document.addEventListener('click',event=>{
@@ -2152,19 +2121,13 @@ init();locateMe(false);loadReal(true);
     if(!Number.isFinite(lat)||!Number.isFinite(lon)||!type)return;
     btn.disabled=true;btn.textContent='Confirming…';
     const hrs=REPORT_HRS[type]||24;
-    fetch(SB_URL+'/rest/v1/road_reports',{method:'POST',headers:sbHeaders,body:JSON.stringify({report_type:type,note:'Confirmed still present',latitude:lat,longitude:lon,severity:'medium',expires_at:new Date(Date.now()+hrs*36e5).toISOString()}),signal:AbortSignal.timeout(8000)})
+    fetch('/api/reports',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({report_type:type,note:'Confirmed still present',latitude:lat,longitude:lon}),signal:AbortSignal.timeout(10000)})
       .then(r=>{if(!r.ok)throw new Error('confirm '+r.status);return r.json()})
       .then(()=>{btn.textContent='Confirmed — thank you';loadReports()})
       .catch(()=>{btn.disabled=false;btn.textContent='Still there? Confirm'});
   },true);
   function migrateQueuedReports(){try{const old=JSON.parse(localStorage.getItem('rr_reports')||'[]'),saved=JSON.parse(localStorage.getItem('rr_report_drafts')||'[]');if(Array.isArray(old)){const drafts=old.filter(item=>item&&typeof item.report_type==='string').map(item=>({report_type:item.report_type,note:typeof item.note==='string'?item.note.slice(0,240):'',created_at:item.createdAt||new Date().toISOString(),source:'local draft'}));localStorage.setItem('rr_report_drafts',JSON.stringify([...(Array.isArray(saved)?saved:[]),...drafts].slice(-20)))}localStorage.removeItem('rr_reports')}catch(error){try{localStorage.removeItem('rr_reports')}catch{}}}
-  weatherBtn.addEventListener('click',()=>toggle(weatherPop,weatherBtn));reportBtn.addEventListener('click',()=>toggle(reportPop,reportBtn));
-  $('weatherSpeak').addEventListener('click',()=>speak(lastWeather||'Press check my location first to get current weather.'));
-  $('weatherLocate').addEventListener('click',()=>{
-    const out=$('weatherText');out.textContent='Getting your location and live conditions…';
-    const show=(lat,lon)=>{riderPosition={lat,lon};return fetch('https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&current=temperature_2m,precipitation,wind_speed_10m,weather_code&hourly=precipitation_probability&forecast_days=1').then(r=>r.json()).then(d=>{const c=d.current||{},rain=Number(c.precipitation||0),wind=Number(c.wind_speed_10m||0),code=Number(c.weather_code||0),wet=rain>=4||[65,67,80,81,82,95,96,99].includes(code);lastWeather='Current conditions: '+Math.round(c.temperature_2m||0)+' degrees, '+(rain?'rain '+rain+' millimetres':'no rain')+', wind '+Math.round(wind)+' kilometres per hour. '+(wet?'Rainy weather is reported. This forecast does not confirm flooding on roads; check observed local reports and avoid low roads if flooding is reported.':'No significant rain is reported by this weather source. Street conditions may differ.');out.textContent=lastWeather;out.classList.toggle('warn',wet)}).catch(()=>{out.textContent='Weather service is temporarily unavailable. Check your local warning channel before riding.'})};
-    if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>show(p.coords.latitude,p.coords.longitude),()=>{show(13.7563,100.5018).then(()=>{out.textContent='Location was unavailable, so showing Bangkok conditions. '+out.textContent})});else show(13.7563,100.5018);
-  });
+  reportBtn.addEventListener('click',()=>toggle(reportPop,reportBtn));
   migrateQueuedReports();loadReports();
 })();
 </script>
