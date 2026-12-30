@@ -5,80 +5,51 @@
   const weatherButton=document.getElementById('weatherBtn');
   const weatherPopup=document.getElementById('weatherPop');
   if(!reportButton||!reportPopup)return;
-  weatherButton?.remove();
-  weatherPopup?.remove();
+  weatherButton?.remove();weatherPopup?.remove();
   const icon=reportButton.querySelector('span');
   if(icon)icon.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v4m0 4h.01"/><path d="M10.3 3.9 2.5 17.4A2 2 0 0 0 4.2 20.5h15.6a2 2 0 0 0 1.7-3.1L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>';
-
   const style=document.createElement('style');
   style.textContent=`
     #safetyDock{right:12px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 174px)!important;z-index:84!important;pointer-events:none}
     #safetyDock>.quick-dock,#safetyDock>#reportPop{pointer-events:auto}
-    #safetyDock .quick-dock{display:flex;flex-direction:column;align-items:flex-end}
-    #weatherBtn{display:none!important}
+    #safetyDock .quick-dock{display:flex;flex-direction:column;align-items:flex-end}#weatherBtn{display:none!important}
     #reportBtn{width:52px;height:52px;min-height:52px;padding:0!important;border-radius:50%!important;justify-content:center;background:#06150d!important;border:1px solid rgba(61,255,143,.55)!important;color:#3dff8f!important;box-shadow:0 8px 24px #0009}
-    #reportBtn span:last-child{display:none}
-    #reportBtn span:first-child{display:grid;place-items:center}
-    #reportPop{position:fixed;left:50%;right:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);transform:translateX(-50%);z-index:100;width:min(460px,calc(100vw - 20px));max-height:min(78vh,680px);overflow:auto;padding:20px 16px 16px;border:1px solid rgba(61,255,143,.28);border-radius:24px;background:#07110d;box-shadow:0 28px 90px #000b}
+    #reportBtn span:last-child{display:none}#reportBtn span:first-child{display:grid;place-items:center}
+    #reportPop{position:fixed;left:50%;top:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);z-index:100;width:min(460px,calc(100vw - 20px));max-height:min(84vh,680px);overflow:auto;padding:20px 16px 16px;border:1px solid rgba(61,255,143,.28);border-radius:24px;background:#07110d;box-shadow:0 28px 90px #000b}
     #reportPop h2{font-size:21px!important;padding:2px 44px 12px 2px;color:#e9fff1}
     #reportPop .report-types{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
     #reportPop .report-choice{width:auto;height:70px;min-height:70px;display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:0 12px;border-radius:16px;border:1px solid #213b2b;background:#0b1b11;color:#dfffea;text-align:left}
-    #reportPop .report-choice svg{width:28px;height:28px;flex:none;color:#3dff8f}
-    #reportPop .report-choice::after{content:attr(aria-label);font:600 13px Figtree,sans-serif}
+    #reportPop .report-choice svg{width:28px;height:28px;flex:none;color:#3dff8f}#reportPop .report-choice::after{content:attr(aria-label);font:600 13px Figtree,sans-serif}
     #reportPop .report-choice:hover,#reportPop .report-choice:focus-visible{border-color:#3dff8f;background:#102819;outline:none}
-    #reportPop .report-note{min-height:44px;border-color:#264331;background:#0a1710;color:#edfff2}
-    #reportPop .report-status{min-height:18px}
+    #reportPop .report-note{min-height:44px;border-color:#264331;background:#0a1710;color:#edfff2}#reportPop .report-status{min-height:18px}
     #reportPop .pop-close{position:absolute;right:14px;top:14px;width:40px;height:40px;border:1px solid #294632;border-radius:50%;background:#102117;color:#eaffef;font-size:25px;cursor:pointer}
-    #reportCountdown{display:flex;align-items:center;gap:8px;color:#9bb7a2;font-size:11px}
-    #reportCountdown i{height:3px;flex:1;overflow:hidden;border-radius:9px;background:#183523}
-    #reportCountdown b{display:block;height:100%;width:100%;transform-origin:left;background:#3dff8f}
+    #reportCountdown{display:flex;align-items:center;gap:8px;color:#9bb7a2;font-size:11px}#reportCountdown i{height:3px;flex:1;overflow:hidden;border-radius:9px;background:#183523}#reportCountdown b{display:block;height:100%;width:100%;transform-origin:left;background:#3dff8f}
     #hudVoice{display:grid!important;position:fixed!important;right:12px!important;top:calc(env(safe-area-inset-top,0px) + 70px)!important;z-index:85!important;width:48px!important;height:48px!important;border-radius:50%!important;background:#07110d!important;border-color:#3dff8f!important}
+    #botSpeak{display:none!important}
     body.mobile-ui.riding #safetyDock,body.phone.riding #safetyDock{display:flex!important;right:10px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 164px)!important}
     body.mobile-ui.riding #hudVoice,body.phone.riding #hudVoice{display:grid!important}
     #roadHoverTip{position:fixed;z-index:120;pointer-events:none;padding:7px 10px;border:1px solid rgba(61,255,143,.4);border-radius:10px;background:#06150df2;color:#eaffef;font:600 12px Figtree,sans-serif;box-shadow:0 10px 25px #0008;display:none}
-    @media(min-width:1024px){#reportPop{bottom:24px}#safetyDock{bottom:180px!important}}
     @media(max-width:420px){#reportPop .report-types{grid-template-columns:repeat(2,minmax(0,1fr))}#reportPop .report-choice{height:62px;min-height:62px;padding:0 9px}#reportPop .report-choice::after{font-size:12px}}
   `;
   document.head.append(style);
-
-  const close=document.createElement('button');
-  close.type='button';close.className='pop-close';close.setAttribute('aria-label','Close report');close.textContent='×';
-  reportPopup.prepend(close);
-  const countdown=document.createElement('div');
-  countdown.id='reportCountdown';countdown.innerHTML='<span>Closes in <strong>15</strong>s</span><i><b></b></i>';
-  reportPopup.insertBefore(countdown,reportPopup.querySelector('.report-types'));
-  const seconds=countdown.querySelector('strong'),bar=countdown.querySelector('b');
-  let timer=null,openedAt=0;
+  const close=document.createElement('button');close.type='button';close.className='pop-close';close.setAttribute('aria-label','Close report');close.textContent='×';reportPopup.prepend(close);
+  const countdown=document.createElement('div');countdown.id='reportCountdown';countdown.innerHTML='<span>Closes in <strong>15</strong>s</span><i><b></b></i>';reportPopup.insertBefore(countdown,reportPopup.querySelector('.report-types'));
+  const seconds=countdown.querySelector('strong'),bar=countdown.querySelector('b');let timer=null,openedAt=0;
   const closeReport=()=>{clearInterval(timer);timer=null;reportPopup.hidden=true;reportButton.setAttribute('aria-expanded','false')};
-  const startCountdown=()=>{
-    clearInterval(timer);openedAt=Date.now();
-    timer=setInterval(()=>{const left=Math.max(0,15-Math.floor((Date.now()-openedAt)/1000));seconds.textContent=String(left);bar.style.transform=`scaleX(${left/15})`;if(!left)closeReport()},250);
-  };
-  const observer=new MutationObserver(()=>{
-    if(reportPopup.hidden){clearInterval(timer);timer=null}
-    else if(!timer)startCountdown();
-  });
-  observer.observe(reportPopup,{attributes:true,attributeFilter:['hidden']});
-  close.addEventListener('click',closeReport);
-  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!reportPopup.hidden)closeReport()});
-
-  const map=document.getElementById('map');
-  const tip=document.createElement('div');tip.id='roadHoverTip';document.body.append(tip);
-  let hoverTimer=null,hoverToken=0;
-  map?.addEventListener('pointermove',event=>{
-    if(event.pointerType==='touch'||document.body.classList.contains('riding')){tip.style.display='none';return}
-    clearTimeout(hoverTimer);const token=++hoverToken,x=event.clientX,y=event.clientY;
-    hoverTimer=setTimeout(async()=>{
-      const gl=window.GL;if(!gl?.roadAtWorld)return;
-      const rect=gl.viewRect(),wx=(x-rect.left-gl.cam.tx)/gl.cam.k,wy=(y-rect.top-gl.cam.ty)/gl.cam.k;
-      if(wx<0||wy<0||wx>gl.WW||wy>gl.HH)return;
-      const road=await gl.roadAtWorld(wx,wy);
-      if(token!==hoverToken||!road)return;
-      tip.textContent=`${road.name} · click to blacklist or pin`;
-      tip.style.left=`${Math.min(x+12,innerWidth-tip.offsetWidth-10)}px`;
-      tip.style.top=`${Math.min(y+12,innerHeight-tip.offsetHeight-10)}px`;
-      tip.style.display='block';
-    },320);
-  });
+  const startCountdown=()=>{clearInterval(timer);openedAt=Date.now();timer=setInterval(()=>{const left=Math.max(0,15-Math.floor((Date.now()-openedAt)/1000));seconds.textContent=String(left);bar.style.transform=`scaleX(${left/15})`;if(!left)closeReport()},250)};
+  new MutationObserver(()=>{if(reportPopup.hidden){clearInterval(timer);timer=null}else if(!timer)startCountdown()}).observe(reportPopup,{attributes:true,attributeFilter:['hidden']});
+  close.addEventListener('click',closeReport);document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!reportPopup.hidden)closeReport()});
+  document.addEventListener('click',event=>{if(event.target.closest?.('#hudVoice')&&window.speechSynthesis?.speaking)window.speechSynthesis.cancel()},{capture:true});
+  const map=document.getElementById('map'),tip=document.createElement('div');tip.id='roadHoverTip';document.body.append(tip);let hoverTimer=null,hoverToken=0;
+  map?.addEventListener('pointermove',event=>{if(event.pointerType==='touch'||document.body.classList.contains('riding')){tip.style.display='none';return}clearTimeout(hoverTimer);const token=++hoverToken,x=event.clientX,y=event.clientY;hoverTimer=setTimeout(async()=>{const gl=window.GL;if(!gl?.roadAtWorld)return;const rect=gl.viewRect(),wx=(x-rect.left-gl.cam.tx)/gl.cam.k,wy=(y-rect.top-gl.cam.ty)/gl.cam.k;if(wx<0||wy<0||wx>gl.WW||wy>gl.HH)return;const road=await gl.roadAtWorld(wx,wy);if(token!==hoverToken||!road)return;tip.textContent=`${road.name} · click to blacklist or pin`;tip.style.left=`${Math.min(x+12,innerWidth-tip.offsetWidth-10)}px`;tip.style.top=`${Math.min(y+12,innerHeight-tip.offsetHeight-10)}px`;tip.style.display='block'},320)});
   map?.addEventListener('pointerleave',()=>{clearTimeout(hoverTimer);hoverToken++;tip.style.display='none'});
+  const settings=document.createElement('section');settings.id='rrSettings';settings.hidden=true;settings.innerHTML='<button type="button" class="rr-settings-back">← <span data-en="Back to RideRouter" data-th="กลับ RideRouter">Back to RideRouter</span></button><p class="rr-settings-kicker">RIDErOUTER · PREFERENCES</p><h1 data-en="Settings" data-th="การตั้งค่า">Settings</h1><p class="rr-settings-intro" data-en="Personalize your ride experience." data-th="ปรับแต่งประสบการณ์การขี่ของคุณ">Personalize your ride experience.</p><label><span data-en="App language" data-th="ภาษาแอป">App language</span><select id="rrAppLanguage"><option value="en">English</option><option value="th">ไทย</option></select></label><label><span data-en="Joe voice language" data-th="ภาษาของเสียง Joe">Joe voice language</span><select id="rrVoiceLanguage"><option value="en">English voice</option><option value="th">Thai voice (ภาษาไทย)</option></select></label><label><span data-en="Keep screen awake during rides" data-th="เปิดหน้าจอระหว่างการขี่">Keep screen awake during rides</span><input id="rrWakePref" type="checkbox"></label><p class="rr-settings-note" data-en="Thai speech uses the device’s installed Thai voice when available." data-th="เสียงภาษาไทยใช้เสียงภาษาไทยที่ติดตั้งในอุปกรณ์ หากมี">Thai speech uses the device’s installed Thai voice when available.</p>';
+  const settingsStyle=document.createElement('style');settingsStyle.textContent='#rrSettings{position:fixed;inset:0;z-index:200;background:#07110d;color:#eaffef;padding:calc(env(safe-area-inset-top,0px) + 28px) max(22px,calc((100vw - 560px)/2)) 32px;overflow:auto;font:15px Figtree,sans-serif}#rrSettings h1{font-size:38px;margin:18px 0 4px}#rrSettings .rr-settings-kicker{color:#3dff8f;font-size:11px;letter-spacing:.15em;font-weight:800}#rrSettings .rr-settings-intro,#rrSettings .rr-settings-note{color:#9bb7a2;line-height:1.5}#rrSettings label{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:16px;padding:18px;border:1px solid #213b2b;border-radius:16px;background:#0b1b11;font-weight:650}#rrSettings select{max-width:55%;padding:10px;border-radius:10px;border:1px solid #355441;background:#07110d;color:#eaffef}#rrSettings input{width:20px;height:20px;accent-color:#3dff8f}#rrSettings .rr-settings-back{border:0;background:none;color:#9ee8b9;font-size:14px}#rrSettings .rr-settings-note{margin-top:18px;font-size:12px}';document.head.append(settingsStyle);document.body.append(settings);
+  const settingsButton=document.createElement('button');settingsButton.type='button';settingsButton.id='rrSettingsButton';settingsButton.textContent='Settings';settingsButton.setAttribute('aria-label','Open settings');settingsButton.style.cssText='position:fixed;right:14px;top:calc(env(safe-area-inset-top,0px) + 12px);z-index:75;padding:9px 13px;border:1px solid #31513a;border-radius:12px;background:#07110de8;color:#b8f5cb;font:600 12px Figtree,sans-serif';document.body.append(settingsButton);
+  const langSelect=settings.querySelector('#rrAppLanguage'),voiceSelect=settings.querySelector('#rrVoiceLanguage'),wakeSelect=settings.querySelector('#rrWakePref');langSelect.value=localStorage.getItem('rr_app_language')||'en';voiceSelect.value=localStorage.getItem('rr_voice_language')||'en';wakeSelect.checked=localStorage.getItem('rr_keep_awake')==='true';
+  const applyLanguage=lang=>{settings.querySelectorAll('[data-en]').forEach(node=>node.textContent=node.dataset[lang]);document.documentElement.lang=lang;document.body.dataset.appLanguage=lang;};applyLanguage(langSelect.value);
+  settingsButton.addEventListener('click',()=>{settings.hidden=false});settings.querySelector('.rr-settings-back').addEventListener('click',()=>{settings.hidden=true});
+  const chooseRideLanguage=lang=>{const control=document.querySelector(`.langbtn[data-lang="${lang}"]`);if(control)control.click();else localStorage.setItem('gl_lang',JSON.stringify(lang));};
+  langSelect.addEventListener('change',()=>{localStorage.setItem('rr_app_language',langSelect.value);applyLanguage(langSelect.value);chooseRideLanguage(langSelect.value)});
+  voiceSelect.addEventListener('change',()=>{localStorage.setItem('rr_voice_language',voiceSelect.value);chooseRideLanguage(voiceSelect.value)});wakeSelect.addEventListener('change',()=>localStorage.setItem('rr_keep_awake',String(wakeSelect.checked)));
 })();

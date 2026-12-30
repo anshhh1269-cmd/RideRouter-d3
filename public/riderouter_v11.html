@@ -1769,7 +1769,7 @@ async function loadReal(fit){
       [fast,safe,bal,scen].forEach(r=>{if(r)r.sameAsFastest=!!(r.id!=='fastest'&&r.ll&&fast.ll&&r.ll.length===fast.ll.length&&r.ll.every((p,i)=>Math.abs(p[0]-fast.ll[i][0])<1e-6&&Math.abs(p[1]-fast.ll[i][1])<1e-6))});
     }
     else{idx=all.length>2?2:0;safe=mkReal('safest',all[idx],A,B,sp,idx);Object.assign(safe,{noOsm:true,osmErr,name:'Unverified alternative'});const fallbackIndex=all.length>1?1:0;bal=mkReal('balanced',all[fallbackIndex],A,B,sp,fallbackIndex);Object.assign(bal,{noOsm:true,osmErr,name:'Unverified balanced alternative'});scen.noOsm=true;scen.osmErr=osmErr;elevInto(bal,all[fallbackIndex]);elevInto(scen,s2[0])}
-    state.routes=[fast,...(bal?[bal]:[]),safe,scen];state.routes.forEach(r=>r.delta=r.mins-fast.mins);
+    state.routes=[fast,...(bal?[bal]:[]),safe,scen].filter(r=>!rrAvoided.length||(Array.isArray(r.ll)&&!r.ll.some((p,i)=>i>0&&rrSegNearAvoided(r.ll[i-1],p))));if(!state.routes.length)throw new Error('All routes cross a road you blacklisted. Remove that road from Avoided segments to continue.');state.routes.forEach(r=>r.delta=r.mins-fast.mins);
     state.noAnim=true;renderCards();drawRoutes();state.noAnim=false;typeInsight();
     if(idx>0)elevInto(safe,all[idx]);if(bal)elevInto(bal,all[bi]);if(fit&&idx>1)fitView(allPts(),700);
     if(!ann)toast('Routes loaded, but the complete road scan failed: '+osmErr,'warn');
