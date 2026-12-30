@@ -552,8 +552,8 @@ const EXTRA={};const endpoint=id=>id==='pin'?state.pin:(poi(id)||EXTRA[id]);
    A selection stores the complete geometry of matching named OSM ways. Route
    candidates are rejected when their geometry overlaps any stored road extent. */
 const rrSegKey=(a,b)=>{const k=p=>Math.round(p[0]*1e5)+'_'+Math.round(p[1]*1e5);const x=k(a),y=k(b);return x<y?x+'>'+y:y+'>'+x};
-const rrReadAvoided=()=>{try{const v=JSON.parse(localStorage.getItem('rr_avoided_segments')||'[]');return Array.isArray(v)?v.filter(s=>s&&typeof s.key==='string'&&s.key.length<=80&&Array.isArray(s.pts)&&s.pts.length>=2).slice(0,60):[]}catch(e){return[]}};
-const rrWriteAvoided=list=>{try{localStorage.setItem('rr_avoided_segments',JSON.stringify(list.slice(0,60)))}catch(e){}};
+const rrReadAvoided=()=>{try{const v=JSON.parse(localStorage.getItem('rr_avoided_segments')||localStorage.getItem('gl_rr_avoided_segments')||'[]');return Array.isArray(v)?v.filter(s=>s&&typeof s.key==='string'&&s.key.length<=80&&Array.isArray(s.pts)&&s.pts.length>=2).slice(0,60):[]}catch(e){return[]}};
+const rrWriteAvoided=list=>{try{const saved=JSON.stringify(list.slice(0,60));localStorage.setItem('rr_avoided_segments',saved);localStorage.setItem('gl_rr_avoided_segments',saved)}catch(e){}};
 let rrAvoided=rrReadAvoided();
 let rrAvoidedKeySet=null;
 function rrAvoidedKeys(){if(!rrAvoidedKeySet)rrAvoidedKeySet=new Set(rrAvoided.map(s=>s.key));return rrAvoidedKeySet}
@@ -1002,14 +1002,15 @@ if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loa
 /* generate the next few turn prompts ahead of time so they play with no delay */
 function warmVoice(from){if(!ride||state.lang!=='en')return;const M=ride.r.man,i=from?Math.max(0,M.indexOf(from)+1):0;M.slice(i,i+3).forEach(m=>{if(m.dir==='start'||m.dir==='end'&&0)return})}
 const Voice={say(text,force){
-  if(!state.voice&&!force)return;lastSaid=text;mutedUntil=Date.now()+text.length*75+1500;
+  if(!state.voice)return;lastSaid=text;mutedUntil=Date.now()+text.length*75+1500;
   try{if(!('speechSynthesis' in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text),th=state.lang==='th';u.lang=th?'th-TH':'en-US';
     const v=voices.find(v=>v.lang.toLowerCase().replace('_','-').startsWith(th?'th':'en'));if(v)u.voice=v;u.rate=.98;u.volume=1;speechSynthesis.speak(u)}catch(e){}
 }};
 const THDIR={left:'เลี้ยวซ้าย',right:'เลี้ยวขวา',uturn:'กลับรถ',park:'ปั่นผ่านเส้นทางสีเขียว',end:'ถึงที่หมายแล้ว',start:'เริ่มปั่นได้เลย'};
 function speakMan(m,dist,lead){
   const th=state.lang==='th',meters=lead&&dist>.37?400:Math.max(50,Math.round(dist*1000/50)*50);warmVoice(m);
-  if(th){const pl=m.place&&m.place.th?` ใกล้${m.place.th}`:'';Voice.say(`${lead?`อีก ${meters} เมตร `:''}${THDIR[m.dir]||''}${m.dir==='left'||m.dir==='right'||m.dir==='uturn'||m.dir==='park'?pl:''}`)}
+  const thaiNumber=n=>{if(n===0)return 'ศูนย์';const d=['','หนึ่ง','สอง','สาม','สี่','ห้า','หก','เจ็ด','แปด','เก้า'],u=['','สิบ','ร้อย','พัน'];let out='',s=String(n);for(let i=0;i<s.length;i++){const v=+s[i],p=s.length-i-1;if(!v)continue;if(p===1)out+=v===1?'สิบ':v===2?'ยี่สิบ':d[v]+'สิบ';else if(p===0&&v===1&&s.length>1)out+='เอ็ด';else out+=d[v]+(u[p]||'')}return out};
+  if(th){const pl=m.place&&m.place.th?` ใกล้${m.place.th}`:'';Voice.say(`${lead?`อีก ${thaiNumber(meters)} เมตร `:''}${THDIR[m.dir]||''}${m.dir==='left'||m.dir==='right'||m.dir==='uturn'||m.dir==='park'?pl:''}`)}
   else Voice.say(lead?`In ${meters} metres, ${m.text.charAt(0).toLowerCase()+m.text.slice(1)}`:m.text);
 }
 function toast(msg,type='info'){
@@ -1769,7 +1770,7 @@ async function loadReal(fit){
       [fast,safe,bal,scen].forEach(r=>{if(r)r.sameAsFastest=!!(r.id!=='fastest'&&r.ll&&fast.ll&&r.ll.length===fast.ll.length&&r.ll.every((p,i)=>Math.abs(p[0]-fast.ll[i][0])<1e-6&&Math.abs(p[1]-fast.ll[i][1])<1e-6))});
     }
     else{idx=all.length>2?2:0;safe=mkReal('safest',all[idx],A,B,sp,idx);Object.assign(safe,{noOsm:true,osmErr,name:'Unverified alternative'});const fallbackIndex=all.length>1?1:0;bal=mkReal('balanced',all[fallbackIndex],A,B,sp,fallbackIndex);Object.assign(bal,{noOsm:true,osmErr,name:'Unverified balanced alternative'});scen.noOsm=true;scen.osmErr=osmErr;elevInto(bal,all[fallbackIndex]);elevInto(scen,s2[0])}
-    state.routes=[fast,...(bal?[bal]:[]),safe,scen].filter(r=>!rrAvoided.length||(Array.isArray(r.ll)&&!r.ll.some((p,i)=>i>0&&rrSegNearAvoided(r.ll[i-1],p))));if(!state.routes.length)throw new Error('All routes cross a road you blacklisted. Remove that road from Avoided segments to continue.');state.routes.forEach(r=>r.delta=r.mins-fast.mins);
+    state.routes=[fast,...(bal?[bal]:[]),safe,scen].filter(r=>Array.isArray(r.ll)&&(!rrAvoided.length||!r.ll.some((p,i)=>i>0&&rrSegNearAvoided(r.ll[i-1],p)))&&!rrReports.some(report=>report.report_type==='flood'&&r.ll.some(point=>hav(point,[report.latitude,report.longitude])<120)));if(!state.routes.length)throw new Error(rrReports.some(report=>report.report_type==='flood')?'Available routes cross a recently reported flood. No route was shown through it.':'All routes cross a road you blacklisted. Remove that road from Avoided segments to continue.');state.routes.forEach(r=>r.delta=r.mins-fast.mins);
     state.noAnim=true;renderCards();drawRoutes();state.noAnim=false;typeInsight();
     if(idx>0)elevInto(safe,all[idx]);if(bal)elevInto(bal,all[bi]);if(fit&&idx>1)fitView(allPts(),700);
     if(!ann)toast('Routes loaded, but the complete road scan failed: '+osmErr,'warn');
@@ -1821,9 +1822,10 @@ function showBanner(title,sub,kind,obj){let b=$('#rrBanner');
   if(!b){b=document.createElement('div');b.id='rrBanner';b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top,0px));z-index:88;max-width:min(92vw,440px);display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(7,15,26,.96);border:1px solid #29425a;color:#e8eef7;font-size:12.5px;box-shadow:0 14px 34px rgba(0,0,0,.5)';document.body.appendChild(b)}
   b.innerHTML=`<span style="font-weight:800;color:${kind==='shop'?'#34d399':'#fda4af'};white-space:nowrap">${esc(title)}</span>${sub?`<span style="color:#9db0c8;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sub)}</span>`:''}${kind==='shop'?`<button class="btn-ghost !py-1 !px-2.5" data-act="shopGo" data-id="${obj.id}">View</button>`:`<button class="btn-ghost !py-1 !px-2.5" data-act="alertReroute" data-lat="${obj.latitude}" data-lng="${obj.longitude}">Reroute</button>`}<button class="icon-btn !h-7 !w-7" data-act="bannerX" aria-label="Dismiss">${ic('x','h-3.5 w-3.5')}</button>`;
   clearTimeout(showBanner.t);showBanner.t=setTimeout(()=>{const el=$('#rrBanner');el&&el.remove()},10000)}
-const pingedAlerts=new Set();
+const pingedAlerts=new Set(),promptedReports=new Set();
 function alertNotify(a){showBanner(a.title,a.place_text||'','alert',a);sfx.warn();Voice.say(state.lang==='th'?`แจ้งเตือน เส้นทางข้างหน้า ${a.title}`:`Alert on your route ahead: ${a.title}. You can reroute from the banner.`)}
-function routePassCheck(){if(!ride)return;const r=ride.r;if(!r.ll||r.ll.length<2)return;cityAlerts.forEach(a=>{if(pingedAlerts.has(a.id)||!Number.isFinite(a.latitude))return;for(let i=1;i<r.ll.length;i+=8){if(hav(r.ll[i],[a.latitude,a.longitude])<200){pingedAlerts.add(a.id);alertNotify(a);break}}})}
+function promptReportAhead(report){if(promptedReports.has(report.id)||!ride)return;promptedReports.add(report.id);const th=state.lang==='th',label=RR_REPORT_TYPES[report.report_type]?.label||'Road issue';openModal(`<div class="p-5"><div class="eyebrow">${th?'รายงานจากชุมชน':'Community report'} · ${esc(new Date(report.created_at).toLocaleTimeString())}</div><h3 class="font-display mt-1 text-[23px] font-bold">${report.report_type==='flood'?(th?'รายงานน้ำท่วมข้างหน้า':'Flood report ahead'):esc(label)}</h3><p class="mt-2 text-[13px] text-slate-300">${th?'มีรายงานปัญหาบนเส้นทางของคุณ':'A rider reported this issue on your current route.'}${report.road_name?` · ${esc(report.road_name)}`:''}</p><div class="mt-4 grid gap-2"><button class="btn-neon" data-act="report-reroute" data-id="${esc(report.id)}">${th?'เปลี่ยนเส้นทางเพื่อหลีกเลี่ยง':'Reroute to avoid it'}</button><button class="btn-ghost" data-act="report-check" data-id="${esc(report.id)}">${th?'ตรวจสอบว่าปัญหายังอยู่หรือไม่':'Keep route · check if it is still there'}</button></div></div>`);if(report.report_type==='flood')Voice.say(th?'มีรายงานน้ำท่วมข้างหน้า กำลังตรวจสอบเส้นทาง':'Flood report ahead. Check the route before continuing.')}
+function routePassCheck(){if(!ride)return;const r=ride.r;if(!r.ll||r.ll.length<2)return;cityAlerts.forEach(a=>{if(pingedAlerts.has(a.id)||!Number.isFinite(a.latitude))return;for(let i=1;i<r.ll.length;i+=8){if(hav(r.ll[i],[a.latitude,a.longitude])<200){pingedAlerts.add(a.id);alertNotify(a);break}}});if(!ride.cur)return;const here=[ride.cur[0],ride.cur[1]];rrReports.filter(report=>report.report_type==='flood'&&report.id&&Date.now()<new Date(report.expires_at).getTime()).forEach(report=>{const onRoute=r.ll.some((point,index)=>index%5===0&&hav(point,[report.latitude,report.longitude])<120);if(onRoute&&hav(here,[report.latitude,report.longitude])<350)promptReportAhead(report)})}
 function proximityCheck(x,y){const now=Date.now(),[la,ln]=unproj(x,y);let shop=null,sd=300;
   SHOP_PINS.forEach(s=>{const d=hav([la,ln],[s.lat,s.lng]);if(d<sd){sd=d;shop=s}});
   if(shop&&(!shopPing||shopPing.id!==shop.id||now-shopPing.at>180000)){const cafe=shop.listingType==='OpenStreetMap cafe';shopPing={id:shop.id,at:now};showBanner(`${cafe?'Cafe':'Bike shop/rental'} · ${shop.n}`,shop.address,'shop',shop);sfx.ping();Voice.say(state.lang==='th'?`${cafe?'ร้านกาแฟ':'ร้านจักรยาน'} ใกล้เส้นทาง ${shop.th||shop.n}`:`${cafe?'Cafe':shop.verified?'Bike shop':'OpenStreetMap bicycle shop/rental'} ahead: ${shop.n}.`);return}
@@ -1844,7 +1846,7 @@ function pinHit(e){const r=viewRect(),wx=(e.clientX-r.left-cam.tx)/cam.k,wy=(e.c
 function chooseMode(id){const r=state.routes.find(x=>x.id===id);if(!r)return;
   const row=(m,c,i,t,d)=>`<button class="choice" style="--cc:${c}" data-act="go" data-id="${id}" data-mode="${m}"><span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg" style="background:${c}33;color:${c}">${ic(i,'h-5 w-5')}</span><span class="min-w-0"><span class="block text-[14px] font-bold">${t}</span><span class="block text-[11.5px] leading-snug text-slate-400">${d}</span></span></button>`;
   openModal(`<div class="p-5"><div class="eyebrow">Start ${esc(r.name)}</div><h3 class="font-display mt-1 text-[26px] font-bold leading-none">How do you want to ride?</h3><div class="mt-4 flex flex-col gap-2.5">${row('live','#3dff8f','locate','Live direction feed',"Follows your GPS and logs bumps from your phone's motion sensors.")}${row('demo','#38bdf8','route','Demo ride',`Moves along the route automatically at its average speed (${r.speed.toFixed(0)} km/h). Sensor data is simulated and demo rides earn no coins.`)}</div><p class="mt-3 text-[11px] leading-snug text-slate-500">Live mode needs location and motion access, so use it on a phone with your hosted link. Claude's preview window usually blocks both.</p><button class="btn-ghost mt-3 w-full" data-act="closeModal">Cancel</button></div>`)}
-async function rerouteLive(R,lat,lng){if(!ride||ride!==R||R.rerouting)return;R.rerouting=true;R.lastRerouteAttempt=performance.now();toast('Updating route to rejoin the ride…','info');try{const from={id:'live_reroute',n:'Your current location',th:'ตำแหน่งของคุณ',lat,lng,xy:proj(lat,lng),t:'pin'},to=R.r.B,rt=(await osrm([[lat,lng],[to.lat,to.lng]],false))[0];if(!ride||ride!==R)return;const next=mkReal('fastest',rt,from,to,{p:null,side:1},0);next.name='Fastest reroute';R.r=next;R.liveS=0;R.s=0;R.ann.clear();R.warned.clear();R.offSince=0;R.waitingArrival=false;state.routes=[next];state.active=next.id;drawRoutes();renderCards();typeInsight();fitView(next.pts,500);toast('New bike route ready. Follow the updated line.','ok')}catch(e){toast('Could not fetch a reroute yet. Stay safe and keep following the map.','warn')}finally{R.rerouting=false}}
+async function rerouteLive(R,lat,lng){if(!ride||ride!==R||R.rerouting)return;R.rerouting=true;R.lastRerouteAttempt=performance.now();toast('Updating route to rejoin the ride…','info');try{const from={id:'live_reroute',n:'Your current location',th:'ตำแหน่งของคุณ',lat,lng,xy:proj(lat,lng),t:'pin'},to=R.r.B,options=await osrm([[lat,lng],[to.lat,to.lng]],true),clean=options.filter(rt=>{const ll=rt.geometry.coordinates.map(([lon,la])=>[la,lon]);return !ll.some((p,i)=>i>0&&rrSegNearAvoided(ll[i-1],p))&&!rrReports.some(report=>report.report_type==='flood'&&ll.some(point=>hav(point,[report.latitude,report.longitude])<120))});if(!ride||ride!==R)return;if(!clean.length)throw new Error('No clean route');const mode=R.r.id||'fastest',shortest=clean[0].duration;let rt=clean[0];if(mode==='scenic')rt=clean.filter(option=>option.duration<=shortest*1.45).sort((a,b)=>b.distance-a.distance)[0]||rt;else if(mode==='safest')rt=clean.slice().sort((a,b)=>routeManeuverPenalty(a)-routeManeuverPenalty(b))[0];else if(mode==='balanced')rt=clean.slice().sort((a,b)=>Math.abs(a.duration-shortest*1.12)-Math.abs(b.duration-shortest*1.12))[0];const next=mkReal(mode,rt,from,to,{p:null,side:1},0);next.name=`${R.r.name.replace(/ reroute$/,'')} reroute`;R.r=next;R.liveS=0;R.s=0;R.ann.clear();R.warned.clear();R.offSince=0;R.waitingArrival=false;state.routes=[next];state.active=mode;drawRoutes();renderCards();typeInsight();fitView(next.pts,500);toast('New route ready in your selected mode.','ok')}catch(e){toast('Could not find a clean reroute. Stay safe and follow the current route carefully.','warn')}finally{R.rerouting=false}}
 function liveStart(){const R=ride;if(!navigator.geolocation){toast('No GPS here. Use Demo ride.','warn');return}
   const DM=window.DeviceMotionEvent,att=()=>{R.onm=e=>{const r=R.r,a=e.acceleration;let m=a&&a.x!=null?Math.hypot(a.x,a.y,a.z):0;if(!(a&&a.x!=null)){const g=e.accelerationIncludingGravity||{};m=Math.abs(Math.hypot(g.x||0,g.y||0,g.z||0)-9.81)}
     R.jit=lerp(R.jit,m,.5);if(m>4&&R.gps&&R.gps.speed>5&&performance.now()-(R.lastHole||0)>2500){R.lastHole=performance.now();const P=pointAt(r,R.s);R.lh.push({t:clamp(R.s/r.len,0,1),peak:+m.toFixed(1),near:nearestPoi(P.x,P.y).n,x:P.x,y:P.y});sfx.warn();toast('Bump logged','warn')}};addEventListener('devicemotion',R.onm)};
@@ -1928,7 +1930,7 @@ document.addEventListener('click',e=>{
   const ch=T.closest('[data-chip]');if(ch){botSend(ch.dataset.chip);return}
   const sw=T.closest('#swVoice');if(sw){state.voice=!state.voice;store.set('voice',state.voice);if(!state.voice)try{speechSynthesis.cancel()}catch(x){}renderVoiceUI();sfx.tap();return}
   const sx=T.closest('#swSfx');if(sx){state.sfx=!state.sfx;store.set('sfx',state.sfx);renderVoiceUI();if(state.sfx)sfx.ok();return}
-  if(T.closest('#testVoice')){sfx.turn();Voice.say(state.lang==='th'?'อีก 200 เมตร เลี้ยวซ้ายใกล้สวนลุมพินี':'In 200 metres, turn left near Lumphini Park.',true);return}
+  if(T.closest('#testVoice')){sfx.turn();Voice.say(state.lang==='th'?'อีกสองร้อยเมตร เลี้ยวซ้ายใกล้สวนลุมพินี':'In 200 metres, turn left near Lumphini Park.',true);return}
   if(T.closest('#swap')){const a=state.A;state.A=state.B;state.B=a;sfx.tap();replan(true);return}
   if(T.closest('#botBtn')){botOpen();return}
   if(T.closest('#botClose')||T.closest('#botScrim')){botClose();return}
@@ -1944,6 +1946,10 @@ document.addEventListener('click',e=>{
     case 'shopGo':viewShopInRideRouter(id);break;
     case 'parking-route-here':{const lat=+a.dataset.lat,lng=+a.dataset.lng;if(!navigator.geolocation){toast('No GPS available. Add a start location to route.','warn');break}navigator.geolocation.getCurrentPosition(pos=>{const from={id:'parking-route-start',n:'Your current location',th:'ตำแหน่งของคุณ',lat:pos.coords.latitude,lng:pos.coords.longitude,xy:proj(pos.coords.latitude,pos.coords.longitude),t:'pin'};const to={id:'parking-route-lock',n:'U-lock',lat,lng,xy:proj(lat,lng),t:'pin'};EXTRA[from.id]=from;EXTRA[to.id]=to;state.A=from.id;state.B=to.id;state.active='fastest';closeModal();setTab('map');populateSelects();replan(true);toast('Routing to U-lock','ok')},()=>toast('Could not get your location.','warn'),{enableHighAccuracy:true});break}
     case 'alertReroute':{const b=$('#rrBanner');b&&b.remove();const la=+a.dataset.lat,ln=+a.dataset.lng;if(ride)rerouteLive(ride,la,ln);else toast('Start a ride first, then reroute around the alert.','info')}break;
+    case 'report-reroute':{const report=rrReports.find(item=>item.id===id);closeModal();if(ride?.cur)rerouteLive(ride,ride.cur[0],ride.cur[1]);else toast('Current GPS location is unavailable; no reroute was started.','warn');if(report)promptedReports.add(report.id);break}
+    case 'report-check':{const report=rrReports.find(item=>item.id===id);if(!report)break;openModal(`<div class="p-5"><div class="eyebrow">Community check</div><h3 class="font-display mt-1 text-[22px] font-bold">Is the flooding still there?</h3><p class="mt-2 text-[13px] text-slate-300">Only mark it cleared if you can confirm it is no longer present.</p><div class="mt-4 grid gap-2"><button class="btn-neon" data-act="report-confirm-present" data-id="${esc(id)}">Yes, it is still there</button><button class="btn-ghost" data-act="report-confirm-cleared" data-id="${esc(id)}">No, it has cleared</button></div></div>`);break}
+    case 'report-confirm-present':{const report=rrReports.find(item=>item.id===id);if(report)promptedReports.add(id);closeModal();toast('Thanks. The flood report remains active.','info');break}
+    case 'report-confirm-cleared':{closeModal();fetch('/api/reports',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'resolve',report_id:id}),signal:AbortSignal.timeout(10000)}).then(response=>{if(!response.ok)throw new Error('Could not update shared report');rrReports=rrReports.filter(item=>item.id!==id);promptedReports.delete(id);drawRoutes();toast('Flood report marked cleared for all riders.','ok')}).catch(()=>toast('Could not update the shared report. Try again when connected.','warn'));break}
     case 'bannerX':{const b=$('#rrBanner');b&&b.remove()}break;case 'eyes':toggleDim();break;case 'phoneGo':phoneGo();break;
     case 'wake-allow':finishWakePrompt(true);break;case 'wake-skip':finishWakePrompt(false);break;
     case 'pick':selectRoute(id);fitView(state.routes.find(r=>r.id===id).pts,700);break;
@@ -1964,7 +1970,7 @@ document.addEventListener('click',e=>{
     case 'locate':locateMe(true);sfx.tap();break;
     case 'skip':if(ride){ride.sec=Math.max(ride.sec,ride.r.mins*60*(.97+Math.random()*.08));ride.s=ride.r.len}break;
     case 'end':finishRide(true);break;
-    case 'voice-toggle':state.voice=!state.voice;store.set('voice',state.voice);renderVoiceUI();sfx.tap();break;
+    case 'voice-toggle':state.voice=!state.voice;store.set('voice',state.voice);if(!state.voice)try{speechSynthesis.cancel()}catch(x){}renderVoiceUI();sfx.tap();break;
     case 'bot':botOpen();break;
     case 'redeem':sfx.tap();openRedeem(id);break;
     case 'pickup-confirm':showPickupTiming(id);break;case 'pickup-now':pickupNow(id);break;case 'pickup-later':pickupLater(id);break;case 'shop-map':viewShopInRideRouter();break;
@@ -2007,7 +2013,7 @@ function init(){document.body.classList.add('map-screen');document.body.classLis
   const sc=state.routes.find(r=>r.id==='scenic');state.lastRide=compileRide(sc,1,sc.mins,true);
   state.A=null;state.B=null;state.routes=[];
   populateSelects();renderCards();drawRoutes();typeInsight();renderPost(false);renderCoins(false);updateCoinUI();renderVoiceUI();
-  refreshCityAlerts();loadBikeCafePins();setInterval(refreshCityAlerts,120000);
+  refreshCityAlerts();loadBikeCafePins();setInterval(refreshCityAlerts,30000);
   $('#sheetToggle').innerHTML=ic('down','h-3.5 w-3.5')+'Hide route details';
   const doFit=()=>{const r=viewRect();if(r.width>0&&needFit&&!mapHasLocation){fitView(allPts(),1);needFit=false;return true}return false};
   requestAnimationFrame(()=>{if(!doFit()){const ro=new ResizeObserver(()=>{if(doFit())ro.disconnect()});ro.observe(svg)}});
@@ -2084,8 +2090,7 @@ init();locateMe(false);loadReal(true);
   }
   document.addEventListener('click',event=>{
     const button=event.target.closest?.('#reportBtn,.report-choice');if(!button)return;
-    const isChoice=button.matches('.report-choice'),moving=document.body.classList.contains('riding')&&!window.__rrCanUseSafetyTools?.();
-    if(moving){event.preventDefault();event.stopImmediatePropagation();reportPop.querySelector('.safety-status')?.remove();const warning=document.createElement('p');warning.className='safety-status warn';warning.textContent='Pause riding and stop safely off the road before using this tool. Do not use it in traffic or an intersection.';reportPop.prepend(warning);reportPop.hidden=false;return}
+    const isChoice=button.matches('.report-choice');
     if(!isChoice)return;
     event.preventDefault();event.stopImmediatePropagation();
     reportStatus('Publishing report…');submitReport(button);
