@@ -18,8 +18,8 @@ body.mobile-ui #joePopup{display:none!important}
 body.mobile-ui #app{padding:calc(env(safe-area-inset-top,0px) + 5px) max(8px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 5px) max(8px,env(safe-area-inset-left,0px))!important;gap:6px!important}
 body.mobile-ui header{gap:6px!important}
 body.mobile-ui header .ml-auto{gap:8px!important}
-body.mobile-ui #coinPill{padding:.45rem .7rem!important;font-size:11px!important}
-body.mobile-ui #voiceBtn,body.mobile-ui #botBtn{height:2.5rem!important;width:2.5rem!important}
+#coinPill,#voiceBtn{display:none!important}
+body.mobile-ui #botBtn{height:2.5rem!important;width:2.5rem!important}
 body.mobile-ui header .h-10{height:2.25rem!important;width:2.25rem!important}
 body.mobile-ui header .font-display.text-\[22px\]{font-size:19px!important}
 body.mobile-ui #planner{top:6px!important;left:6px!important;right:6px!important;width:auto!important}
@@ -35,7 +35,8 @@ body.mobile-ui .route-card{width:min(86vw,22rem)!important;padding:0!important}
 body.mobile-ui .route-card .p-4{padding:10px!important}
 body.mobile-ui .route-card .grid-cols-\[1\.1fr_1\.2fr_\.8fr\]{gap:7px!important;padding:8px 10px 0!important}
 body.mobile-ui .route-card .num.text-\[38px\]{font-size:28px!important}
-body.mobile-ui .route-card .card-extra,body.mobile-ui .route-card .px-4.pt-2{display:none!important}
+body.mobile-ui #cards-wrap.compact .route-card .card-extra,body.mobile-ui #cards-wrap.compact .route-card .px-4.pt-2{display:none!important}
+body.mobile-ui #cards-wrap:not(.compact) .route-card .card-extra,body.mobile-ui #cards-wrap:not(.compact) .route-card .px-4.pt-2{display:block!important}
 body.mobile-ui .route-card .flex.items-center.gap-2.p-4{padding:8px 10px!important}
 body.mobile-ui .route-card .btn-neon,body.mobile-ui .route-card .btn-ghost{padding:8px!important;min-height:36px!important}
 body.mobile-ui.riding header,body.mobile-ui.riding #nav,body.mobile-ui.riding #planner,body.mobile-ui.riding #cards-wrap,body.mobile-ui.riding #mapHint,body.mobile-ui.riding #mapCtl,body.mobile-ui.riding #safetyDock,body.mobile-ui.riding #phoneTools,body.mobile-ui.riding #dimOv{display:none!important}
@@ -734,9 +735,9 @@ function zoomCenter(f){const r=viewRect();cancelTween();zoomAt(r.left+r.width/2,
 function drawRoutes(){
   const g=$('#routes');let h='';
   const highlighted=[...rrAvoided,...(rrPendingSeg&&!rrAvoided.some(s=>s.key===rrPendingSeg.key)?[rrPendingSeg]:[])];
-  highlighted.forEach(road=>{const lines=Array.isArray(road.pts?.[0]?.[0])?road.pts:[road.pts||[]];lines.forEach(line=>{const points=line.map(point=>proj(point[0],point[1]));if(points.length>1)h+=`<path d="${pathD(points)}" class="route-line" stroke="#fb7185" data-sw="10" opacity=".9" style="filter:drop-shadow(0 0 6px #fb7185);pointer-events:none"/>`})});
-  const order=state.routes.filter(r=>!r.pending&&(r.real||!document.body.classList.contains('realmap'))).sort((a,b)=>(a.id===state.active)-(b.id===state.active));
-  for(const r of order){const on=r.id===state.active,d=pathD(r.pts);
+  highlighted.forEach(road=>{const lines=Array.isArray(road.pts?.[0]?.[0])?road.pts:[road.pts||[]];lines.forEach(line=>{const points=line.map(point=>proj(point[0],point[1]));if(points.length>1)h+=`<path d="${pathD(points)}" class="route-line" stroke="#fb7185" data-sw="3" opacity=".62" style="pointer-events:none"/>`})});
+  const order=state.routes.filter(r=>r.id===state.active&&!r.pending&&(r.real||!document.body.classList.contains('realmap')));
+  for(const r of order){const on=true,d=pathD(r.pts);
     h+=`<g class="rt ${on?'on':'off'}" data-route="${r.id}"><path d="${d}" class="route-line hit" stroke="transparent" data-sw="24"/>`;
     if(on)h+=`<path d="${d}" class="route-line" stroke="#0b1320" data-sw="9" opacity=".5"/><path d="${d}" class="route-line${state.noAnim?'':' draw'}" pathLength="1" stroke="${r.hex}" data-sw="5" style="filter:drop-shadow(0 0 5px ${r.hex})"/><path d="${d}" class="route-line flow" stroke="#ffffff" opacity=".85" data-sw="2"/>`+hotSvg(r);
     else h+=`<path d="${d}" class="route-line dashy" stroke="${r.hex}" opacity=".9" data-sw="4"/>`;
@@ -769,7 +770,7 @@ svg.addEventListener('pointerdown',e=>{
 });
 svg.addEventListener('pointermove',e=>{
   if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(ptrs.size===2&&pinch){const[a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);zoomAt((a.x+b.x)/2,(a.y+b.y)/2,clamp(pinch.k*d/pinch.d,.4,24)/cam.k);state.follow=false;return}
+  if(ptrs.size===2&&pinch){const[a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);zoomAt((a.x+b.x)/2,(a.y+b.y)/2,Math.pow(clamp(d/pinch.d,.4,2.5),.48));state.follow=false;return}
   if(drag&&ptrs.size===1){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.moved=Math.max(drag.moved,Math.hypot(dx,dy));if(drag.moved>6){state.follow=false;setCam(drag.tx+dx,drag.ty+dy,cam.k)}}
 });
 const endPtr=e=>{
@@ -2137,5 +2138,6 @@ init();locateMe(false);loadReal(true);
 })();
 </script>
 <script src="/riderouter_patch.js"></script>
+<script src="/rr_finish.js"></script>
 <script>if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{});</script>
 </body></html>
