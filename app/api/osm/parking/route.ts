@@ -26,7 +26,7 @@ type Element = {
 
 async function fetchParking() {
   const bbox = [BOUNDS.south, BOUNDS.west, BOUNDS.north, BOUNDS.east].join(",")
-  const query = `[out:json][timeout:25];(node[\\\"amenity\\\"=\\\"bicycle_parking\\\"](${bbox});way[\\\"amenity\\\"=\\\"bicycle_parking\\\"](${bbox});relation[\\\"amenity\\\"=\\\"bicycle_parking\\\"](${bbox});node[\\\"bicycle_parking\\\"](${bbox});way[\\\"bicycle_parking\\\"](${bbox});relation[\\\"bicycle_parking\\\"](${bbox});node[\\\"bicycle_parking:stand_type\\\"](${bbox});way[\\\"bicycle_parking:stand_type\\\"](${bbox});relation[\\\"bicycle_parking:stand_type\\\"](${bbox}););out center tags qt;`
+  const query = `[out:json][timeout:20];(node[\"amenity\"=\"bicycle_parking\"](${bbox});way[\"amenity\"=\"bicycle_parking\"](${bbox});relation[\"amenity\"=\"bicycle_parking\"](${bbox});node[\"bicycle_parking\"](${bbox});way[\"bicycle_parking\"](${bbox});relation[\"bicycle_parking\"](${bbox}););out center tags qt;`
   const controllers: AbortController[] = []
   let winnerChosen = false
   const attempts = MIRRORS.map(async (endpoint, index) => {
@@ -68,10 +68,9 @@ async function fetchParking() {
 
 function isULock(tags: Record<string, string>) {
   const stand = String(tags["bicycle_parking:stand_type"] || "").toLowerCase()
-  const bp = String(tags["bicycle_parking"] || "").toLowerCase()
-  const isBikeParking = tags.amenity === "bicycle_parking" || bp !== "" && bp !== "no"
-  const isStandOrRack = /stands|u.?shaped|inverted.?u|u-rack|rack/.test(stand) || /stands/.test(bp)
-  return tags.amenity === "bicycle_parking" && (isStandOrRack || bp === "stands" || bp === "yes")
+  return tags.amenity === "bicycle_parking" && (
+    tags.bicycle_parking === "stands" || /u.?shaped|inverted.?u|u-rack|stands/.test(stand)
+  )
 }
 
 export async function GET() {
