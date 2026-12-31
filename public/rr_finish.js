@@ -34,7 +34,8 @@
     #rrSettings .rr-settings-kicker{color:#6ee7b7}
     #rrSettings select{background-color:#0b1220;color:#e2e8f0}
     .cmp{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px!important;padding:0 2px 8px!important}
-    .cmp-it{align-items:center;justify-content:center;min-height:42px;padding:8px 5px!important;border:1px solid #263449!important;border-left:1px solid #263449!important;border-radius:12px!important;background:rgba(15,23,42,.9)!important;text-align:center!important;box-shadow:none!important;cursor:pointer}
+    .cmp{display:flex!important;gap:6px!important;padding:0 2px 8px!important}
+    .cmp-it{align-items:center;justify-content:center;min-height:42px;padding:8px 5px!important;border:1px solid #263449!important;border-radius:12px!important;background:rgba(15,23,42,.9)!important;text-align:center!important;box-shadow:none!important;cursor:pointer}
     .cmp-it.on{border-color:var(--c)!important;background:color-mix(in srgb,var(--c) 14%,#0b1220)!important;box-shadow:0 0 0 1px var(--c)!important}
     .cmp-it .cmp-n{font-size:12px;color:#e2e8f0;letter-spacing:0}
     .cmp-it .cmp-m,.cmp-it .cmp-s,.cmp-it>i{display:none!important}
