@@ -665,10 +665,8 @@ function buildMan(R,wps,parkIdx){
 function buildRoutes(){
   const A=endpoint(state.A),B=endpoint(state.B);if(!A||!B)return;
   const sp=scenicPark(A,B);
-  const candidates=['fastest','scenic','safest'].map(k=>makeRoute(k,A,B,sp));
-  state.routes=candidates.filter(r=>{if(!rrAvoided.length)return true;const points=r.pts.map(p=>unproj(p[0],p[1]));return !points.some((p,i)=>i>0&&rrSegNearAvoided(points[i-1],p))});
-  const f=state.routes.find(r=>r.id==='fastest')||state.routes[0];
-  if(f)state.routes.forEach(r=>{r.delta=r.mins-f.mins});
+  state.routes=['fastest','scenic','safest'].map(k=>makeRoute(k,A,B,sp));
+  const f=state.routes[0];state.routes.forEach(r=>{r.delta=r.mins-f.mins});
 }
 
 /* ============================================================
@@ -1514,7 +1512,7 @@ function pickSug(i){const p=sugItems[i];if(!p||p.hint)return;const w=sugWhich;
   done(p.n,p.lat,p.lng,p.id)}
 document.addEventListener('input',e=>{const id=e.target.id;if(id!=='selA'&&id!=='selB')return;clearTimeout(sugT);const w=id==='selA'?'A':'B',v=e.target.value;sugT=setTimeout(()=>suggest(v,w),380)});
 document.addEventListener('focusin',e=>{const id=e.target.id;if(id==='selA'||id==='selB'){e.target.select();suggest('',id==='selA'?'A':'B')}});
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='selA'||e.target.id==='selB')){e.preventDefault();const which=e.target.id==='selA'?'A':'B',query=e.target.value.trim();if(query.length<2){pickSug(1);return}suggest(query,which).then(()=>{const i=sugItems.findIndex((item,index)=>index>0&&!item.hint&&!item.me);if(i>=0)pickSug(i);else toast('No place found. Try a more specific Bangkok destination.','warn')})}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='selA'||e.target.id==='selB')){e.preventDefault();pickSug(1)}});
 
 /* ---- real routing: bike router + OpenStreetMap road tags + elevation ---- */
 const BIKE='https://routing.openstreetmap.de/routed-bike/route/v1/driving/',llq=(...p)=>p.map(a=>a[1].toFixed(5)+','+a[0].toFixed(5)).join(';');
