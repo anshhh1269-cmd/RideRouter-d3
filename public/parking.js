@@ -144,7 +144,6 @@
   mapCtl.addEventListener('click', event => {
     if (!event.target.closest?.('#parkingMapBtn')) return;
     enabled = true;
-    if (features.length) window.GL?.fitView(features.map(item => item.xy), 700);
     draw();
     if (dataUnavailable) {
       body.innerHTML = '<div class="parking-label">OpenStreetMap</div><h2 id="parkingTitle">Data unavailable</h2><p>Mapped U-lock locations could not be loaded right now. Please try again later. No placeholder pins are shown.</p>';
