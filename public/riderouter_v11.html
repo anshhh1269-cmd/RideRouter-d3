@@ -1,9 +1,10 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}.cmp{display:flex;gap:.4rem;padding:0 .25rem .45rem}
-.cmp-it{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;text-align:left;padding:.45rem .6rem;border-radius:.75rem;border:1px solid var(--line);border-left:3px solid var(--c);background:rgba(15,23,42,.88);backdrop-filter:blur(10px);color:#e2e8f0;position:relative}
-.cmp-it.on{background:rgba(30,41,59,.96);box-shadow:0 0 0 1px var(--c)}
-.cmp-n{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8;font-weight:700}
-.cmp-m{font-size:14px;font-weight:700;white-space:nowrap}.cmp-m small{font-size:10px;font-weight:600;color:#94a3b8;margin-left:1px}
-.cmp-s{font-size:11px;font-weight:700}.cmp-it i{position:absolute;top:4px;right:6px;font-style:normal;font-size:9px;color:#6ee7b7;font-weight:700}
+.cmp{display:flex;gap:.5rem;overflow-x:auto;padding-bottom:.4rem;scrollbar-width:none}
+.cmp::-webkit-scrollbar{display:none}
+.cmp-it{flex:0 0 auto;min-width:0;display:flex;align-items:center;justify-content:center;gap:.5rem;padding:.55rem .9rem;border-radius:.75rem;border:1px solid var(--line);border-left:3px solid var(--c);background:rgba(15,23,42,.88);backdrop-filter:blur(10px);color:#e2e8f0;position:relative;font-size:13px;font-weight:700;letter-spacing:.02em;text-transform:uppercase}
+.cmp-it.on{background:rgba(30,41,59,.96);box-shadow:0 0 0 1px var(--c);color:#fff}
+.cmp-it:disabled{opacity:.5;cursor:not-allowed}
+.cmp-n{font-size:13px;font-weight:700;color:#e2e8f0}
 @media(min-width:1024px){.cmp{padding:.1rem .25rem .6rem 0}}
 body.phone header,body.phone #nav,body.phone #planner,body.phone #cards-wrap,body.phone #mapHint,body.phone #botBtn,body.phone #bot,body.phone #s-coins,body.phone #s-info,body.phone #safetyDock{display:none!important}
   body.phone .map-panel{left:0!important}body.phone #multGrp,body.phone #demoLbl,body.phone [data-act=skip]{display:none!important}
@@ -755,8 +756,7 @@ function drawRoutes(){
 }
 function selectRoute(id,o={}){setTimeout(()=>{const cm=$('#cmp');if(cm&&state.routes.length)cm.innerHTML=cmpStrip()},0);
   if(!state.routes.find(r=>r.id===id&&!r.pending))return;state.active=id;
-  $$('.route-card').forEach(c=>c.classList.toggle('is-active',c.dataset.route===id));
-  drawRoutes();typeInsight();
+  renderCards();drawRoutes();typeInsight();
   if(o.scroll!==false&&innerWidth<1024){const cw=$('#cards'),c=$(`.route-card[data-route="${id}"]`);if(c)cw.scrollTo({left:c.offsetLeft-(cw.clientWidth-c.offsetWidth)/2,behavior:'smooth'})}
   if(!o.silent)sfx.tap();
 }
@@ -948,16 +948,15 @@ function routeCard(r,pick){if(r.pending)return pendingCard(r);
      <span class="flex gap-1.5">${Badge(r.real?(r.noOsm?'OSM tags unavailable':'OpenStreetMap'):'Demo geometry',r.real&&!r.noOsm?'secondary':'warn')}${pick&&pick.id===r.id?Badge(ic('spark','h-3 w-3')+'Joe pick'):''}</span></div>
    <div class="grid grid-cols-[1.1fr_1.2fr_.8fr] gap-3 px-4 pt-3">${stat('Distance',r.km.toFixed(1),'km')}${stat('Est. time',r.mins,'mins')}<div class="min-w-0"><div class="eyebrow">Gain</div><div class="num mt-0.5 text-[38px] font-bold leading-none text-white">${r.gain==null?'–':'+'+r.gain}<span class="ml-0.5 text-[15px] font-semibold text-slate-400">m</span></div></div></div>
    <div class="px-4 pt-2"><div class="eyebrow mb-0.5 flex items-center gap-1.5">${ic('mountain','h-3 w-3')}Elevation trend</div>${elevSVG(r)}</div>
-   <div class="card-extra px-4 pb-1 pt-2">${extra}${r.id==='safest'||r.id==='balanced'?roadsPanel(r):''}<button data-tab="info" class="mt-2.5 text-[11.5px] font-bold text-emerald-300 underline underline-offset-2">How are routes compared?</button></div>
+   <div class="card-extra px-4 pb-1 pt-2">${extra}${roadsPanel(r)}<button data-tab="info" class="mt-2.5 text-[11.5px] font-bold text-emerald-300 underline underline-offset-2">How are routes compared?</button></div>
    <div class="flex items-center gap-2 p-4"><button class="btn-neon !py-2.5" data-act="start" data-id="${r.id}">${ic('bike','h-4 w-4')}Start ride</button><button class="btn-ghost shrink-0 !px-2.5 !py-2.5" data-act="pick" data-id="${r.id}" aria-label="Show ${r.name} on map">${ic('map','h-4 w-4')}</button><button class="btn-ghost shrink-0 !px-2.5 !py-2.5" data-act="saveRoute" data-id="${r.id}" aria-label="Save ${r.name} route on this device" ${r.real&&r.ll?.length>1?'':'disabled'}>Save</button><button class="btn-ghost shrink-0 !px-2.5 !py-2.5" data-act="exportGpx" data-id="${r.id}" aria-label="Download ${r.name} as GPX" ${r.real&&r.ll?.length>1?'':'disabled'}>GPX</button></div>
   </article>`;
 }
 function pendingCard(r){const c=r.hex;return `<article class="gl-card static w-[88%] shrink-0 rounded-xl border border-slate-800 sm:w-[23rem] lg:w-full" style="--c:${c}"><div class="p-4"><span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-bold tracking-wide" style="color:${c};border-color:${c}66;background:${c}14">${ic(r.icon,'h-3.5 w-3.5')}${r.name}</span><h3 class="font-display mt-3 text-[24px] font-semibold leading-tight">Scanning every road</h3><p class="mt-1.5 text-[12.5px] leading-snug text-slate-400"><span class="dots"><i></i><i></i><i></i></span><span id="roadProg">Fastest and Scenic are ready; the full OSM scan is checking every road in the route corridor.</span></p></div></article>`}
 function emptyCard(){const f=state.fail,l=state.loading;return `<article class="gl-card static w-[88%] shrink-0 rounded-xl border border-slate-800 p-5 sm:w-[23rem] lg:w-full"><div class="eyebrow">${l?'Planning':f?'Problem':'Get started'}</div><h3 class="font-display mt-1 text-[24px] font-semibold leading-tight">${l?esc(l):f?'Routes did not load':'Where are you riding?'}</h3><p class="mt-1.5 text-[12.5px] leading-snug text-slate-400">${l?'<span class="dots"><i></i><i></i><i></i></spanReal roads only, no placeholder lines.':f?esc(f)+' <button data-act="retry" class="font-bold text-emerald-300 underline">Retry</button>':'Search a start and destination above, or tap the map to drop a pin. RideRouter compares real bicycle-router options and scores OSM-tagged segments; unmatched sections stay unverified.'}</p></article>`}
 const LAB={fastest:'Fastest',scenic:'Scenic',safest:'Safest',balanced:'Balanced'};
-function cmpStrip(){const pick=pickRoute();return state.routes.map(r=>{const un=r.noOsm,sc=r.pending?'checking…':routeEvidenceLabel(r),col=un||r.pending?'#94a3b8':r.roads?'#34d399':'#fbbf24',tag=r.pending?'div':'button',inner=`<span class="cmp-n">${un?'Unverified':LAB[r.id]||esc(r.name)}</span><span class="cmp-m">${r.pending?'…':r.mins+'<small>min</small· '+r.km.toFixed(1)+'<small>km</small>'}</span><span class="cmp-s" style="color:${col}">${sc}</span>${pick&&pick.id===r.id?'<i>Joe pick</i>':''}`;
-  return `<${tag} ${r.pending?'':`data-act="pick" data-id="${r.id}"`} class="cmp-it ${state.active===r.id?'on':''}" style="--c:${r.hex}">${inner}</${tag}>`}).join('')}
-function renderCards(){const cm=$('#cmp');if(cm)cm.innerHTML=state.routes.length?cmpStrip():'';if(!state.routes.length){$('#cards').innerHTML=emptyCard();return}const pick=pickRoute();$('#cards').innerHTML=state.routes.map(r=>routeCard(r,pick)).join('')}
+function cmpStrip(){return state.routes.map(r=>`<button data-act="pick" data-id="${r.id}" class="cmp-it ${state.active===r.id?'on':''}" style="--c:${r.hex}" ${r.pending?'disabled':''}><span class="cmp-n">${LAB[r.id]||esc(r.name)}</span></button>`).join('')}
+function renderCards(){const cm=$('#cmp');if(cm)cm.innerHTML=state.routes.length?cmpStrip():'';if(!state.routes.length){$('#cards').innerHTML=emptyCard();return}const pick=pickRoute();const active=state.routes.find(r=>r.id===state.active)||state.routes[0];$('#cards').innerHTML=routeCard(active,pick)}
 function insightFor(r){
   const f=state.routes[0],d=r.mins-f.mins,detour=Math.max(d,0);
   if(r.real&&r.noOsm)return 'OpenStreetMap road tags were unavailable. Route geometry loaded, but safety and scenic characteristics could not be checked. Tap Retry.';
