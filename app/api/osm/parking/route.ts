@@ -68,8 +68,9 @@ async function fetchParking() {
 
 function isULock(tags: Record<string, string>) {
   const stand = String(tags["bicycle_parking:stand_type"] || "").toLowerCase()
+  const parking = String(tags.bicycle_parking || "").toLowerCase()
   return tags.amenity === "bicycle_parking" && (
-    tags.bicycle_parking === "stands" || /u.?shaped|inverted.?u|u-rack|stands/.test(stand)
+    /u.?shaped|inverted.?u|u-rack|stands|rack|bollard/.test(`${parking} ${stand}`)
   )
 }
 

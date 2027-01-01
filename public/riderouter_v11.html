@@ -263,11 +263,12 @@ button{cursor:pointer;font:inherit;color:inherit}
 
   <div class="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
     <nav id="nav" class="glass order-2 flex shrink-0 justify-around gap-1 rounded-2xl border border-slate-800 p-1.5 lg:order-1 lg:w-[84px] lg:flex-col lg:justify-start" aria-label="Primary">
-          <button class="navbtn on" data-tab="map"></button>
-          <button class="navbtn" data-tab="post"></button>
-          <button class="navbtn" data-tab="coins"></button>
-          <button class="navbtn" data-tab="info"></button>
-        </nav>
+              <button class="navbtn on" data-tab="map"></button>
+              <button class="navbtn" data-tab="post"></button>
+              <button class="navbtn" data-tab="coins"></button>
+              <button class="navbtn" data-tab="info"></button>
+              <button class="navbtn" data-tab="settings"></button>
+            </nav>
 
     <main class="relative order-1 min-h-0 min-w-0 flex-1 lg:order-2">
 
@@ -436,7 +437,7 @@ function hash(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCod
 /* ---------- icons (lucide-style strokes) ---------- */
 const ICON={
 pin:'<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
-shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',
+shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.5.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.5-.9l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.5-.9l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.5.9l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 1.8Z" transform="translate(-1 -1) scale(.94)"/>',
 car:'<path d="M19 17h2v-4l-2-5H5l-2 5v4h2"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/><path d="M5 13h14"/>',
 traffic:'<rect x="8" y="2" width="8" height="20" rx="3"/><circle cx="12" cy="7" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="17" r="1.2"/>',
 bike:'<circle cx="5.5" cy="17" r="3.5"/><circle cx="18.5" cy="17" r="3.5"/><path d="M5.5 17 9 8h5l4.5 9M9 8l3 9M14 8l-1-3h-2"/>',
@@ -770,7 +771,7 @@ svg.addEventListener('pointerdown',e=>{
 });
 svg.addEventListener('pointermove',e=>{
   if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(ptrs.size===2&&pinch){const[a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);zoomAt((a.x+b.x)/2,(a.y+b.y)/2,Math.pow(clamp(d/pinch.d,.4,2.5),.48));state.follow=false;return}
+  if(ptrs.size===2&&pinch){const[a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y),sensitivity=document.body.classList.contains('riding') ? .22 : .48;zoomAt((a.x+b.x)/2,(a.y+b.y)/2,Math.pow(clamp(d/pinch.d,.4,2.5),sensitivity));state.follow=false;return}
   if(drag&&ptrs.size===1){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.moved=Math.max(drag.moved,Math.hypot(dx,dy));if(drag.moved>6){state.follow=false;setCam(drag.tx+dx,drag.ty+dy,cam.k)}}
 });
 const endPtr=e=>{
@@ -779,7 +780,7 @@ const endPtr=e=>{
   if(ptrs.size===0){svg.classList.remove('dragging');if(drag&&drag.moved<=6&&performance.now()-drag.t<600&&e.type==='pointerup')onTap(drag.target,e);drag=null}
 };
 svg.addEventListener('pointerup',endPtr);svg.addEventListener('pointercancel',endPtr);
-svg.addEventListener('wheel',e=>{e.preventDefault();cancelTween();state.follow=false;zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*.0016))},{passive:false});
+svg.addEventListener('wheel',e=>{e.preventDefault();cancelTween();state.follow=false;zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*(document.body.classList.contains('riding') ? .00055 : .0016)))},{passive:false});
 /* Tap a road segment (not a pin): find the nearest mapped way segment from the
    cached OSM tiles and offer to blacklist exactly that segment. */
 async function rrPickRoadSegment(lat,lng,full=true){
@@ -2006,7 +2007,7 @@ function init(){document.body.classList.add('map-screen');document.body.classLis
   $('#coinIcon').innerHTML=ic('coin','h-4 w-4');$('#botBtn').innerHTML=ic('bot','h-5 w-5');$('#swap').innerHTML=ic('swap','h-4 w-4 rotate-90');
   $('#insightIcon').innerHTML=ic('spark','h-3.5 w-3.5');$('#botAvatar').innerHTML=ic('bot','h-6 w-6');$('#botClose').innerHTML=ic('x','h-5 w-5');$('#botSend').innerHTML=ic('send','h-5 w-5');
   $('[data-act="zin"]').innerHTML=ic('plus','h-5 w-5');$('[data-act="zout"]').innerHTML=ic('minus','h-5 w-5');$('[data-act="fit"]').innerHTML=ic('locate','h-5 w-5');
-  const nav={map:['map','Map'],post:['activity','Post-Ride'],coins:['coin','Coins'],info:['shield','Safety']};
+  const nav={map:['map','Map'],post:['activity','Post-Ride'],coins:['coin','Coins'],info:['shield','Safety'],settings:['settings','Settings']};
   $$('.navbtn').forEach(b=>{if(b.dataset.tab){const[i,l]=nav[b.dataset.tab];b.innerHTML=ic(i,'h-5 w-5')+`<span>${l}</span>`}else b.innerHTML=ic('bot','h-5 w-5')+'<span>Joe</span>'});
   $('#botChips').innerHTML=['Safest way there?',"How do you know it's safe?",'Why the scenic route?','Any pothole hotspots?','What can I redeem?','Start the ride'].map(c=>`<button class="btn-ghost shrink-0 !rounded-full !py-1.5" data-chip="${c}">${c}</button>`).join('');
   initMap();buildRoutes();
